@@ -6,13 +6,17 @@
 
 | Component | Responsibility |
 |---|---|
-| `lw.py` | Compute Git ranges, match constraints, find reference hints, score complexity, and render offline reports. |
+| `lw.py` | CLI entry point. |
+| `lw_commands.py` | Command dispatch and workflow operations. |
+| `lw_git.py`, `lw_record.py`, `lw_analysis.py` | Git access, change records, and scoped analysis. |
+| `lw_state.py`, `lw_hooks.py`, `lw_install.py` | Round state, host hooks, and installation. |
+| `lw_report.py` | Offline review, diagrams, and Git diff evidence. |
 | `lw-record` | Capture the user's intent and testable constraints before editing. |
 | `lw-edit` | Make the requested change and verify the affected behavior. |
 | `lw-review` | Explain what changed and complete the round using the selected scope. |
 | `lw-check` | Look for regressions, potential conflicts, and gaps in the evidence. |
 
-The CLI uses Python's standard library and Git. Rules are defined in `DEFAULTS`. No extra project configuration is required.
+The CLI uses Python's standard library and Git. Rules are defined in `DEFAULTS`. No extra project configuration is required. Session startup installs independent Python modules in a content-addressed release directory. After the complete directory is in place, it atomically updates a small CLI launcher. In-flight commands continue using their original release, and a failed update leaves the previous launcher intact. The module source is not concatenated. The installation assumes a new installation and does not migrate older installations.
 
 ## Local records
 
@@ -85,7 +89,7 @@ The assistant supplies `view --lang TAG` from the same language decision as the 
 
 | Event | CLI | Behavior |
 |---|---|---|
-| SessionStart | `hook session-start` | Install the stable CLI copy at `~/.light-work/lw.py` and give the assistant the rule for when to start a development round. |
+| SessionStart | `hook session-start` | Install the CLI launcher and its independent modules under `~/.light-work/` and give the assistant the rule for when to start a development round. |
 | UserPromptSubmit | `hook prompt` | End the previous hook activation. The assistant can explicitly reactivate an unfinished development round when resuming it. |
 | PreToolUse | `hook pre-edit` | During an active round, show matching constraints and deduplicate unchanged text. |
 | Stop | `hook stop` | Compare the active round with its starting tree. Remind once per changed tree and skip while waiting for a decision. |

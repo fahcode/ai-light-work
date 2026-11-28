@@ -6,9 +6,9 @@ Light Work keeps track of what you asked an AI coding assistant to change and wh
 
 | Plugin | Version | Hosts |
 |---|---|---|
-| [light-work](plugins/light-work) | 0.6.11 | Claude Code, Codex, and CodeBuddy Code / WorkBuddy |
+| [light-work](plugins/light-work) | 0.6.12 | Claude Code, Codex, and CodeBuddy Code / WorkBuddy |
 
-Requires Python 3.8+ and Git. The plugin works across languages and frameworks and uses the project's own verification commands.
+Requires Python 3.8+ available as `python3`, and Git. The plugin works across languages and frameworks and uses the project's own verification commands. The current hooks and smoke tests use a POSIX-style shell. Native Windows host and Git Bash integration have not yet been verified; ensure the host can run `python3` and Git before using them.
 
 ![An offline Light Work review with a behavior diagram and code evidence navigation](docs/review-demo.png)
 
@@ -59,12 +59,13 @@ The assistant starts the workflow for authorized project development changes. Qu
 
 The Review is written for someone taking over the code. It describes the trigger, the before and after path, the observable result, and the evidence. Small changes get a short chat card. Complex behavior gets a diagram when it makes decisions, ordering, state changes, or dependencies easier to follow. L3 and branch reviews link to a self-contained HTML report. The report includes section navigation, a file filter, and links from the explanation or diagram to the scoped Git diff.
 
-## Review and check on demand
+## When to use Check and Review
 
-| Skill | Use it to |
+| Situation | What to use |
 |---|---|
-| `lw-review` | Understand a change, review all recorded work, or prepare a branch merge report. |
-| `lw-check` | Look for regressions, conflicting constraints, and gaps in verification. It checks both the intended behavior and a scenario that should keep working. |
+| The assistant just finished an edit and you want to know what changed, why, and what it affects. | The editing workflow runs `lw-review` automatically. Use `lw-review C-xxx` to revisit a specific change later. |
+| You suspect a regression or want to know whether an important scenario was tested. | Use `lw-check` for the latest entry or `lw-check C-xxx` for a specific one. Use `lw-check all` to look for regressions or conflicts across recorded changes. For small edits, the automatic Review is usually enough. |
+| You are preparing to merge a branch and want to see the full diff and its impact. | Use `lw-review branch` for an HTML merge report with links to the diff. If you also want a focused look for regressions or test gaps, run `lw-check branch` first. |
 
 Both skills accept the same scope:
 
@@ -75,7 +76,7 @@ Both skills accept the same scope:
 | `all` or `a` | All recorded completed rounds |
 | `branch` or `b` | Full diff from the merge base, including initial development and worktree changes |
 
-In Claude Code, use `/light-work:lw-review` and `/light-work:lw-check`. In Codex, use `$lw-review` and `$lw-check`. For example, `lw-review branch` produces a merge report and `lw-check all` checks recorded changes for overlap and regressions. The editing workflow passes its own starting snapshot and entry ID so its checks stay on the current round.
+To check entry C-012, enter `/light-work:lw-check C-012` in Claude Code or `$lw-check C-012` in Codex. For a merge report, use `/light-work:lw-review branch` or `$lw-review branch`. During editing, the workflow uses the starting snapshot to review the current round.
 
 To trace why a line changed:
 

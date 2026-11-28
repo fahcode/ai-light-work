@@ -1,5 +1,11 @@
 # Changelog
 
+## light-work 0.6.12 · 2026-11-28
+
+- Clarify key behavior paths in Review diagrams and improve offline report navigation and evidence links.
+- Split the CLI into focused Python modules and install complete module releases with a lightweight launcher. Use the platform file handler to open reports on Windows.
+- Add practical guidance for when to use Check and Review.
+
 ## light-work 0.6.11 · 2026-11-24
 
 - Start automatic recording and review only for authorized development edits, including single-file changes. Read-only work and unrelated writing remain outside the workflow.

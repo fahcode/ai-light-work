@@ -47,6 +47,65 @@ expect "Inject the development workflow on the base branch" "$out" "development 
 [ ! -e .light-work ] && [ ! -e .git/hooks/post-commit ] &&
   [ -z "$(git for-each-ref refs/light-work)" ] && ok "Session start leaves the repository unchanged" || fail "Initialized during session start" "$out"
 [ -f "$HOME/.light-work/lw.py" ] && ok "Install the CLI at the stable path" || fail "Missing stable CLI" ""
+python3 -I "$HOME/.light-work/lw.py" --help >/dev/null && find "$HOME/.light-work/releases" -name lw_report.py | grep -q . && ok "Installed entry loads separate modules" || fail "Installed modules unavailable" ""
+python3 - "$SCRIPT" "$TMP" <<'PYINSTALL'
+import os, pathlib, sys
+from concurrent.futures import ThreadPoolExecutor
+from unittest import mock
+script, tmp = sys.argv[1:]
+sys.path.insert(0, str(pathlib.Path(script).parent))
+import lw_install, lw_commands
+test_home = pathlib.Path(tmp) / '安装 home'
+test_home.mkdir()
+with mock.patch.dict(os.environ, {'HOME': str(test_home)}):
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda _: lw_install.install_release(), range(8)))
+    target = test_home / '.light-work' / 'lw.py'
+    assert target.exists()
+    compile(target.read_bytes(), str(target), 'exec')
+    releases = test_home / '.light-work' / 'releases'
+    release = next(p for p in releases.iterdir() if p.is_dir())
+    assert all((release / name).is_file() for name in lw_install.MODULES)
+    assert 'from lw_commands import main' in target.read_text(encoding='utf-8')
+    target.write_text('previous version', encoding='utf-8')
+    with mock.patch.object(lw_install.os, 'replace', side_effect=OSError('interrupted')):
+        try:
+            lw_install.install_release()
+            raise AssertionError('installation unexpectedly succeeded')
+        except OSError:
+            pass
+    assert target.read_text(encoding='utf-8') == 'previous version'
+    assert not list(target.parent.glob('.launcher-*.tmp'))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda _: lw_install.install_release(), range(8)))
+    compile(target.read_bytes(), str(target), 'exec')
+    assert 'previous version' not in target.read_text(encoding='utf-8')
+    assert not list(target.parent.glob('.launcher-*.tmp'))
+failed_home = pathlib.Path(tmp) / 'fresh failure'
+failed_home.mkdir()
+with mock.patch.dict(os.environ, {'HOME': str(failed_home)}), mock.patch.object(lw_install.os, 'replace', side_effect=OSError('interrupted')):
+    try:
+        lw_install.install_release()
+        raise AssertionError('fresh installation unexpectedly succeeded')
+    except OSError:
+        pass
+    assert not (failed_home / '.light-work' / 'lw.py').exists()
+    assert not list((failed_home / '.light-work' / 'releases').glob('.install-*'))
+with mock.patch.object(lw_commands.os, 'name', 'nt'), mock.patch.object(lw_commands.os, 'startfile', create=True) as startfile:
+    lw_commands.open_report('a report.html')
+    startfile.assert_called_once_with(os.path.abspath('a report.html'))
+PYINSTALL
+ok "Atomic installation survives failure and concurrency; Windows opener dispatches paths"
+python3 - "$SCRIPT" <<'PYLAZY'
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(sys.argv[1]).parent))
+import lw_commands
+assert 'lw_report' not in sys.modules
+assert lw_commands.report_language_tag('zh-Hans') == 'zh-Hans'
+assert 'lw_report' in sys.modules
+PYLAZY
+ok "Non-report commands do not load the report renderer"
+printf '## 测试\n\n```flow\nA -> B | yes\n```\n' | $L view --title '中文 path' >/dev/null 2>&1 && fail "Rendered before the record was initialized" "" || ok "View still requires a change record"
 out=$(cd src/search && $L init); expect "Allow initialization from a project subdirectory" "$out" ".light-work/main.md"
 [ -x .git/hooks/post-commit ] && git check-ignore .light-work/main.md >/dev/null &&
   ok "Initialize the current repository's hook and local exclude" || fail "Initialization used the wrong Git directory" "$out"
@@ -255,6 +314,11 @@ expect "Why includes recorded intent" "$out" "Intent:"
 out=$($L why src/ui/page.ts:2); expect "Why recognizes code already on the base branch" "$out" "already on the base branch"
 out=$(printf '# 改动报告\n> 两次改动\n' | $L view --title "改动报告"); expect "Render the report from stdin" "$out" ".light-work/feature-voice.html"
 grep -q "改动报告" .light-work/feature-voice.html && ok "Rendered page contains the report" || fail "Missing report content" ""
+printf '## 中文报告\n\n```flow\n入口 -> 结果 | 成功\n```\n' > "$TMP/report.md"
+$L view --scope C-002 --lang zh-Hans --title '中文报告' < "$TMP/report.md" >/dev/null
+cp .light-work/feature-voice.html "$TMP/source-report.html"
+python3 -I "$HOME/.light-work/lw.py" view --scope C-002 --lang zh-Hans --title '中文报告' < "$TMP/report.md" >/dev/null
+cmp -s "$TMP/source-report.html" .light-work/feature-voice.html && ok "Installed and source reports match with Unicode and scoped diff" || fail "Installed report differs from source" ""
 sed -i.bak '1s/Change record/变更台账/' .light-work/feature-voice.md && rm -f .light-work/feature-voice.md.bak
 cat <<'LW_REPORT' | $L view --scope C-002 --title '审阅 <范围>' >/dev/null
 ## Key changes
@@ -299,12 +363,35 @@ expect "An entry report displays its scope" "$page" 'C-002 (1 completed round)'
 expect "Section navigation points to the title" "$page" '<a class="nav-section" href="#section-1">Key changes</a>'
 expect "Review sections have distinct anchors" "$page" '<h2 id="section-1">Key changes</h2>'
 expect "File evidence has an offline filter" "$page" 'id="file-filter" type="search"'
-expect "Evidence links back to the review" "$page" '<a href="#report">Back to review</a>'
+expect "Evidence links back to the review" "$page" '<a id="back-to-review" href="#report">Back to review</a>'
 expect "A source reference points to a Git diff row" "$page" 'href="#file-1-hunk-1-line-3"><code translate="no">src/search/voice.ts:3</code>'
 expect "The linked diff row exists" "$page" 'id="file-1-hunk-1-line-3"'
 expect "Render steps offline" "$page" '<ol class="flow">'
 expect "Render a branching flowchart offline" "$page" '<figure class="diagram flowchart">'
-expect "Group transitions with a common source" "$page" '<li class="group"><span class="node">Check input</span><ul>'
+expect "Render connected nodes as an offline graph" "$page" '<div class="graph-scroll">'
+expect "Keep full relationships accessible" "$page" '<summary>Relationships in text</summary>'
+python3 - "$SCRIPT" <<'PYTEST'
+import importlib.util
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+import lw_report as lw
+join = [('Start', 'Left', 'yes'), ('Start', 'Right', 'no'), ('Left', 'Done', ''), ('Right', 'Done', '')]
+graph = lw.graph_diagram(join)
+assert graph.count('class="graph-node"') == 4
+assert graph.count('class="graph-edge"') == 4
+assert not lw.graph_diagram([('A', 'B', ''), ('B', 'A', '')])
+assert not lw.graph_diagram([('A', 'B', ''), ('B', 'C', ''), ('A', 'C', '')])
+assert not lw.graph_diagram([('A', 'B', 'yes'), ('A', 'B', 'no')])
+assert not lw.graph_diagram([(str(i), str(i + 1), '') for i in range(19)])
+cycle = lw.render_diagram('flow', 'A -> B | next\nB -> A | retry', lambda s: s, str, '')
+assert 'graph-scroll' not in cycle and 'retry' in cycle and 'A' in cycle
+missing = lw.report_inline('`a.py:99`', {'a.py': ('file-1', {})})
+assert 'href="#file-1"' in missing and 'Line not shown' in missing
+exact = lw.report_inline('`a.py:2`', {'a.py': ('file-1', {2: [(True, 1, 'line-2')]})})
+assert 'href="#line-2"' in exact and 'Line not shown' not in exact
+PYTEST
+ok "Connected graph, cycle fallback and reference precision"
 expect "Render a sequence diagram offline" "$page" '<figure class="diagram sequence">'
 expect "Render a dependency diagram offline" "$page" '<figure class="diagram architecture">'
 expect "Collapse the original record by default" "$page" '<details class="panel" id="ledger-raw">'
@@ -449,7 +536,9 @@ expect "Use the old line number for a removed file" "$out" "src/search/voice.ts:
 git checkout -q HEAD -- src/search/voice.ts
 python3 - "$SCRIPT" <<'EOF'
 import sys, importlib.util
-spec = importlib.util.spec_from_file_location("lw", sys.argv[1]); lw = importlib.util.module_from_spec(spec); spec.loader.exec_module(lw)
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+import lw_hooks as lw
 lw.note_error("Hook stop", RuntimeError("boom"))
 EOF
 out=$(hook prompt "{\"cwd\":\"$REPO\",\"prompt\":\"看看这个函数\"}"); expect "Report a previous hook failure at the next prompt" "$out" "A previous hook failed ("

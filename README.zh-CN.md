@@ -6,7 +6,7 @@
 
 | 插件 | 版本 | 一句话 |
 |---|---|---|
-| [light-work](plugins/light-work) | 0.6.11 | 按分支自动维护改动记录：AI 改代码时自动记下你要什么，像靠谱的同事一样做最小改动，改完按复杂度给你看 review 卡片；需要时手动做冲突检查和可视化报告 |
+| [light-work](plugins/light-work) | 0.6.12 | 按分支自动维护改动记录：AI 改代码时自动记下你要什么，像靠谱的同事一样做最小改动，改完按复杂度给你看 review 卡片；需要时手动做冲突检查和可视化报告 |
 
 支持 **Claude Code**、**Codex** 和 **CodeBuddy Code / WorkBuddy**，共用同一份插件（同一套技能、钩子和脚本）。只依赖 Python 3.8+ 和 Git。
 
@@ -73,7 +73,7 @@
 
 ## 安装
 
-三个工具都从 GitHub 仓库 `fahcode/ai-light-work` 安装，用的是同一份插件。前提：本机有 `git` 和 `python3`（钩子用 `python3` 调脚本）。仓库如果是私有的，本机的 git 要能拉取它（`git clone git@github.com:fahcode/ai-light-work.git` 能成功）。
+三个工具都从 GitHub 仓库 `fahcode/ai-light-work` 安装，用的是同一份插件。前提：本机有 `git` 和 `python3`（钩子用 `python3` 调脚本）。仓库如果是私有的，本机的 git 要能拉取它（`git clone git@github.com:fahcode/ai-light-work.git` 能成功）。当前钩子和冒烟测试使用类 POSIX shell；Windows 原生宿主和 Git Bash 的完整流程尚未实测，使用前需确认宿主环境能运行 `python3` 和 Git。
 
 ### Claude Code
 
@@ -191,12 +191,13 @@ flowchart LR
 
 代码片段只取自真实 diff，图只画真实存在的函数。
 
-### 两条手动命令
+### 什么时候用 Check 和 Review
 
-| 命令 | 用途 |
+| 场景 | 建议 |
 |---|---|
-| `/lw-review` | 审阅改了什么、为什么改、影响哪里。选择 `branch` 时生成合入报告 |
-| `/lw-check` | 核对行为回归、约束冲突和验证缺口，给出问题及证据 |
+| AI 刚改完，想知道改了什么、为什么改、影响哪里 | 日常编辑由 `lw-review` 自动收尾。之后想回看指定改动，用 `lw-review C-xxx`。 |
+| 怀疑改坏了旧功能，或想确认关键场景有没有测到 | 用 `lw-check` 检查最近一条，或用 `lw-check C-xxx` 指定条目。想跨条目查回归和冲突时，可以用 `lw-check all`。小改动通常看自动 Review 就够了。 |
+| 分支准备合入，想看整条分支的改动和影响 | 用 `lw-review branch` 生成带代码证据的 HTML 合入报告。如果还想重点查回归或验证缺口，可以先跑 `lw-check branch`。 |
 
 两条命令使用同一套参数。
 
@@ -207,9 +208,9 @@ flowchart LR
 | `all` 或 `a` | 全部改动记录条目的已收尾改动 |
 | `branch` 或 `b` | 相对基准分支的全部改动，包括最初开发、后续修改和工作区差异 |
 
-例如，`/lw-review b` 看合入报告，`/lw-check a` 检查改动记录里的回归。Claude Code 里用 `/light-work:lw-review` 和 `/light-work:lw-check`，Codex 里用 `$lw-review` 和 `$lw-check`。
+例如，检查条目 C-012 时，在 Claude Code 输入 `/light-work:lw-check C-012`，在 Codex 输入 `$lw-check C-012`。查看分支合入报告时，分别用 `/light-work:lw-review branch` 和 `$lw-review branch`。
 
-编辑流程内部调用 review 或 check 时，使用编辑前记录的起点和实际条目号核对本轮。常规编辑结束后由 review 收尾，check 用于需要额外核对回归时。手动调用按参数选择范围，发现问题时输出证据。没有收尾点的条目会提示 diff 暂不可用。
+编辑流程内部按编辑前的快照核对本轮。手动调用按参数选择范围，没有收尾点的条目会提示 diff 暂不可用。
 
 **查一行代码的来历**（不是命令，修 bug 时 `lw-edit` 会自己用，你也可以直接让 AI 跑）：`python3 ~/.light-work/lw.py why src/a.ts:42` → 这行是哪个提交、哪条改动记录引入的，当时的意图、约束、根因，后来有没有被推翻。还没提交的行，会归到登记了这个文件的 open 条目。
 
@@ -315,7 +316,13 @@ handoff 解决的"接着干"，在这里也有：**每次开新会话时，插�
 plugins/light-work/
   .claude-plugin/plugin.json         插件清单（.codebuddy-plugin/、.codex-plugin/ 下各有一份，版本号保持一致）
   hooks/hooks.json                   4 个钩子
-  scripts/lw.py                      确定性核心（纯标准库）
+  scripts/lw.py                      命令入口（纯标准库）
+  scripts/lw_commands.py             命令处理
+  scripts/lw_git.py / lw_record.py   Git 与改动记录
+  scripts/lw_analysis.py             范围分析与检查
+  scripts/lw_state.py / lw_hooks.py  轮次状态与宿主钩子
+  scripts/lw_install.py              模块安装
+  scripts/lw_report.py               离线 Review 报告渲染
   skills/lw-record/  lw-edit/             自动
   skills/lw-review/                      自动或手动
   skills/lw-check/                       按需检查

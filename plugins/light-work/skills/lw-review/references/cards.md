@@ -14,13 +14,13 @@ Branch merge reviews also use HTML and a link. If HTML generation or verificatio
 ## Outcome and evidence
 
 - Lead with what changed, what was verified, and any decision the user needs to make.
-- Explain the trigger, before and after paths, and observable result. Show causal links when changes share state, data, or a trigger.
+- For unfamiliar readers, briefly explain the purpose and entry point when needed. Focus on the important trigger, before and after behavior, observable result, and any material relationship with other functions. Mark uncertain claims; omit details that do not help explain the change.
 - Put evidence near the claim. Use backticks around real `PATH:LINE` references so the HTML can link to scoped Git diff rows.
 - State what was actually run. Mention unrun checks when they limit the conclusion.
 
 ## Diagrams
 
-For substantial branches, ordering, state changes, or dependencies in L2, L3 and branch reviews, use one main diagram after the conclusion. Give each node a real entry point, action, or outcome. Label transitions with actual conditions. Node and transition labels can cite `PATH:LINE`.
+For substantial branches, ordering, state changes, or dependencies in L2, L3 and branch reviews, use a main diagram after the conclusion. Add a focused diagram only when essential to explain an important path; otherwise use concise text. Trace nodes and transitions against actual callers, state and data; identify uncertain relationships in prose. Give each node a concise entry point, action, or outcome, and label transitions with actual conditions. Node and transition labels can cite `PATH:LINE`. Use a flow for paths, a sequence for ordered messages, and architecture for dependencies. Explain failures or shared state only when material to the change. The renderer falls back to a relationship list for cyclic, large, or hard-to-route graphs; do not imply it draws lifelines or a full topology in that case.
 
 Each relationship uses one line in the form `Source -> Target | Optional label`. A flow with no branches can also use one step per line.
 
