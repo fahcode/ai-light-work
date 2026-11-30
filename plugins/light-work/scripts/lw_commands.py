@@ -35,7 +35,7 @@ from lw_record import (FIELD_ALIASES, FIELD_RE, HEADER_RE, active_constraints,
                        index_line, ledger_path, page_path, parse_ledger, path_match)
 from lw_analysis import (analyze, change_entries, changed_symbols, checkpoint_chain,
                          cp_ref, glob_hit, resolve_range, start_ref)
-from lw_state import state_clear, state_load, state_save
+from lw_state import constraint_text, constraint_updates, state_clear, state_load, state_save
 from lw_hooks import cmd_hook, note_error, rel_to_root
 
 DEFAULTS = {
@@ -175,8 +175,25 @@ def cmd_context(a):
     entries, errors = parse_ledger(lp)
     if errors:
         print("⚠ %d record format issues. Run lint for details." % len(errors))
-    act, _ = active_constraints(entries)
     files = a.files or []
+    if a.brief:
+        st = state_load(root)
+        if files:
+            act, _ = active_constraints(entries)
+            print("\n## Constraints for %s" % ", ".join(files))
+            messages = [constraint_text(c, paths, full) for c, full, paths in constraint_updates(st, act, files)]
+            print("\n".join(messages) if messages else "No new constraint text or file matches.")
+            if messages and st.get("entry"):
+                state_save(root, st)
+        else:
+            if st:
+                print("Active round: %s · Starting tree: %s" % (st["entry"], st["base"]))
+            print("\n## Open entries")
+            for entry in entries:
+                if entry["status"] == "open":
+                    print("- %s %s" % (entry["id"], entry["title"] or entry["fields"].get("Intent", "")))
+        return
+    act, _ = active_constraints(entries)
     if files:
         rel = [c for c in act if c["global"] or any(path_match(f, c["files"]) for f in files)]
         print("\n## Active constraints for %s (%d/%d)" % (", ".join(files), len(rel), len(act)))
@@ -212,7 +229,7 @@ def cmd_next_id(a):
     print("%s-%03d" % (pre, (max(nums) + 1) if nums else start))
 
 
-def print_analysis(r, show_hunks=True, check_mode=False):
+def print_analysis(r, show_hunks=True, check_mode=False, shown=None):
     print("Scope: %s · Branch: %s" % (r["range"], r["branch"]))
     if not r["eff_files"] and not r["test_files"] and not r["skipped"]:
         print("No changes.")
@@ -227,7 +244,8 @@ def print_analysis(r, show_hunks=True, check_mode=False):
     if r["test_files"]:
         print("Tests: %s" % ", ".join(r["test_files"]))
     if r["skipped"]:
-        print("Skipped: %s" % ", ".join(r["skipped"][:8]))
+        skipped = r["skipped"] if shown is not None else r["skipped"][:8]
+        print("Skipped: %s" % ", ".join(skipped))
     if r["iface"]:
         print("\nInterface changes:")
         for x in r["iface"]:
@@ -250,11 +268,18 @@ def print_analysis(r, show_hunks=True, check_mode=False):
     tc = r["touched_constraints"]
     if tc or r["global_constraints"]:
         print("\nConstraints to verify (%d affected, %d global):" % (len(tc), len(r["global_constraints"])))
-        for c in tc:
-            print("  - %s %s  ⟵ %s%s" % (c["id"], c["text"], ", ".join(c["files"][:3]),
-                                        " (open)" if c["status"] == "open" else ""))
-        for c in r["global_constraints"]:
-            print("  - %s[global] %s" % (c["id"], c["text"]))
+        if shown is None:
+            for c in tc:
+                print("  - %s %s  ⟵ %s%s" % (c["id"], c["text"], ", ".join(c["files"][:3]),
+                                            " (open)" if c["status"] == "open" else ""))
+            for c in r["global_constraints"]:
+                print("  - %s[global] %s" % (c["id"], c["text"]))
+        else:
+            files = r["eff_files"] + r["test_files"] + r["skipped"]
+            for c in tc + r["global_constraints"]:
+                paths = [p for p in files if path_match(p, c["files"])]
+                full = shown.get(c["id"], {}).get("text") != c["text"]
+                print("  " + constraint_text(c, paths, full))
     if check_mode:
         ents = [e for e in r["entries"] if e["status"] != "dropped"]
         opens = [e for e in ents if e["status"] == "open"]
@@ -327,11 +352,17 @@ def cmd_score(a):
     root = repo_root()
     cfg = load_cfg(root)
     mode, ref = pick_mode(a, "checkpoint" if a.cmd == "score" else "entry")
-    r = analyze(root, cfg, mode, ref, a.hunks, a.current_entry)
+    brief = getattr(a, "brief", False)
+    hunks = a.hunks if a.hunks is not None else (0 if brief else 4)
+    r = analyze(root, cfg, mode, ref, hunks, a.current_entry)
     if a.json:
         print(json.dumps(strip_for_json(r), ensure_ascii=False, indent=1))
     else:
-        print_analysis(r, show_hunks=a.hunks > 0)
+        shown = None
+        if brief:
+            st = state_load(root)
+            shown = st.get("shown_constraints", {}) if (st.get("entry"), st.get("base")) == (a.current_entry, a.base) else {}
+        print_analysis(r, show_hunks=hunks > 0, shown=shown)
 
 
 def cmd_check(a):
@@ -390,7 +421,7 @@ def cmd_snapshot(a):
     if not any(e["id"] == a.entry and e["status"] == "open" for e in change_entries(entries)):
         die("No open change record found for %s." % a.entry)
     base = git("rev-parse", "--verify", "--end-of-options", a.base + "^{tree}").strip() if a.base else worktree_tree(root)
-    state_save(root, {"branch": current_branch(), "entry": a.entry, "base": base, "ctx_shown": {}})
+    state_save(root, {"branch": current_branch(), "entry": a.entry, "base": base})
     print(base)
 
 
@@ -764,9 +795,10 @@ def main():
     p = sp.add_parser("init"); p.add_argument("--force", action="store_true", help=argparse.SUPPRESS)
     p.set_defaults(fn=cmd_init)
     p = sp.add_parser("context"); p.add_argument("--files", nargs="*"); p.add_argument("--limit", type=int, default=30)
+    p.add_argument("--brief", action="store_true", help="Find open entries or show new constraints for the specified files.")
     p.set_defaults(fn=cmd_context)
     p = sp.add_parser("next-id"); p.add_argument("--baseline", action="store_true"); p.set_defaults(fn=cmd_next_id)
-    for name, fn, nh in (("review", cmd_score, 4), ("check", cmd_check, 0), ("score", cmd_score, 4)):
+    for name, fn, nh in (("review", cmd_score, None), ("check", cmd_check, 0), ("score", cmd_score, 4)):
         p = sp.add_parser(name)
         g = p.add_mutually_exclusive_group()
         if name != "score":
@@ -784,6 +816,8 @@ def main():
             g.add_argument("--all-entries", action="store_true", help="All completed rounds of recorded entries.")
         p.add_argument("--hunks", type=int, default=nh)
         p.add_argument("--json", action="store_true")
+        if name == "review":
+            p.add_argument("--brief", action="store_true", help="Summarize a current round without default diff excerpts.")
         p.set_defaults(fn=fn)
     p = sp.add_parser("snapshot", help="Capture the worktree before editing.")
     p.add_argument("--entry", help="Activate a round for an open change entry.")
@@ -812,6 +846,8 @@ def main():
     a = ap.parse_args()
     if getattr(a, "current_entry", None) and not a.base:
         ap.error("--current-entry requires --base")
+    if a.cmd == "review" and a.brief and (not a.current_entry or a.json):
+        ap.error("review --brief requires --base and --current-entry and cannot be combined with --json")
     if not getattr(a, "fn", None):
         ap.print_help()
         return

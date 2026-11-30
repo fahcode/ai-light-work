@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 from lw_git import current_branch, git
+from lw_record import path_match
 
 def state_path(root):
     # A worktree has one active round. Branch history lives in the separate ledger.
@@ -38,3 +39,29 @@ def state_clear(root):
         os.unlink(state_path(root))
     except FileNotFoundError:
         pass
+
+
+def constraint_updates(state, constraints, files):
+    """Group each applicable rule by ID and report new text or newly covered paths."""
+    shown = state.setdefault("shown_constraints", {})
+    for constraint in constraints:
+        key, body = constraint["id"], constraint["text"]
+        paths = ["*"] if constraint["global"] else [
+            path for path in files if path_match(path, constraint["files"])
+        ]
+        if not paths:
+            continue
+        previous = shown.get(key, {})
+        same_text = previous.get("text") == body
+        known_paths = set(previous.get("paths", [])) if same_text else set()
+        new_paths = [path for path in paths if path not in known_paths]
+        if new_paths:
+            shown[key] = {"text": body, "paths": sorted(known_paths.union(paths))}
+            yield constraint, not same_text, new_paths
+
+
+def constraint_text(constraint, paths, full):
+    label = constraint["id"] + ("[global]" if constraint["global"] else "")
+    body = constraint["text"] if full else "(already shown this round)"
+    suffix = "" if constraint["global"] else "  ⟵ " + ", ".join(paths)
+    return "- %s %s%s" % (label, body, suffix)

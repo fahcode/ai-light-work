@@ -49,6 +49,8 @@ The repository includes CodeBuddy-compatible manifests. Hook behavior in a live 
 
 ## Daily workflow
 
+The automatic `lw-develop` skill carries out the three steps below with one set of instructions. It looks up only the relevant constraints before editing and starts Review with a concise summary of the current Git diff. The detailed skills remain available when more guidance or evidence is needed.
+
 | Skill | What it does |
 |---|---|
 | `lw-record` | Captures intent and testable constraints before an edit. Revisions to the same open intent stay in one entry, with a fresh snapshot for each round. |

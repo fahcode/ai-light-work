@@ -6,10 +6,10 @@ import re
 import sys
 from lw_git import LEDGER_DIR, git, worktree_tree
 from lw_install import install_release
-from lw_record import active_constraints, ledger_path, parse_ledger, path_match
-from lw_state import state_clear, state_load, state_save
+from lw_record import active_constraints, ledger_path, parse_ledger
+from lw_state import constraint_text, constraint_updates, state_clear, state_load, state_save
 
-WORKFLOW = """[ai-light-work] When the user asks you to edit code, configuration, tests, or development docs in a Git worktree, use lw-record before editing, even for a single-file change. Then use lw-edit and lw-review. Leave read-only requests and unrelated work outside this workflow."""
+WORKFLOW = """[ai-light-work] Use lw-develop for authorized changes to code, configuration, tests, or development docs in a Git worktree, from recording before the first edit through Review. Read-only requests and unrelated work stay outside this workflow."""
 
 
 ERR_FILE = os.path.expanduser("~/.light-work/hook-error.txt")
@@ -102,6 +102,11 @@ def hook_session_start(root, data):
         install_release()
     except Exception as e:
         note_error("install light-work", e)
+    # A new, resumed or compacted context may no longer contain earlier messages.
+    st = state_load(root)
+    if st.get("shown_constraints"):
+        del st["shown_constraints"]
+        state_save(root, st)
     emit("SessionStart", WORKFLOW)
 
 
@@ -119,26 +124,11 @@ def hook_pre_edit(root, data):
         return
     entries, _ = parse_ledger(ledger_path(root))
     act, _ = active_constraints(entries)
-    msgs = []
-    cached = st.get("ctx_shown")
-    shown = {key: texts for key, texts in cached.items() if isinstance(texts, dict)} if isinstance(cached, dict) else {}
-    shown.setdefault("*", {})
-    glb = [c for c in act if c["global"]]
-    for f in files:  # A Codex patch can touch multiple files.
-        shown.setdefault(f, {})
-        rel = [c for c in act if not c["global"] and path_match(f, c["files"])]
-        new = [c for c in glb + rel if shown["*" if c["global"] else f].get(c["id"]) != c["text"]]
-        if new:
-            msgs.append("Constraints to preserve when editing %s:" % f)
-            for c in new[:12]:
-                msgs.append("- %s%s %s" % (c["id"], "[global]" if c["global"] else "", c["text"]))
-                shown["*" if c["global"] else f][c["id"]] = c["text"]
-    if msgs:
-        msgs.append("If the edit clearly conflicts with an active constraint the user did not address, ask using lw-edit's format before editing.")
-    st["ctx_shown"] = shown
+    msgs = [constraint_text(c, paths, full) for c, full, paths in constraint_updates(st, act, files)]
     if msgs:
         state_save(root, st)
-        emit("PreToolUse", "[ai-light-work] " + "\n".join(msgs))
+        emit("PreToolUse", "[ai-light-work] Constraints to preserve when editing:\n" + "\n".join(msgs)
+             + "\nIf this clearly conflicts with an active constraint the user did not address, ask before editing.")
 
 
 def hook_stop(root, data):
@@ -153,7 +143,7 @@ def hook_stop(root, data):
         return
     st["nag_tree"] = cur
     state_save(root, st)
-    emit("Stop", extra={"systemMessage": "[ai-light-work] %s has changes with no closeout yet. Run lw-review to finish." % st["entry"]})
+    emit("Stop", extra={"systemMessage": "[ai-light-work] %s has changes with no closeout yet. Finish its Review and checkpoint using lw-develop." % st["entry"]})
 
 
 def cmd_hook(a):

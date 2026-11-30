@@ -44,6 +44,7 @@ out=$(hook session-start "{\"cwd\":\"$TMP\"}")
 [ -z "$out" ] && [ ! -e "$HOME/.light-work/lw.py" ] && ok "Skip initialization outside Git" || fail "Initialized outside Git" "$out"
 out=$(hook session-start "{\"cwd\":\"$REPO\"}")
 expect "Inject the development workflow on the base branch" "$out" "development docs"
+expect "Route automatic development through one skill" "$out" "Use lw-develop"
 [ ! -e .light-work ] && [ ! -e .git/hooks/post-commit ] &&
   [ -z "$(git for-each-ref refs/light-work)" ] && ok "Session start leaves the repository unchanged" || fail "Initialized during session start" "$out"
 [ -f "$HOME/.light-work/lw.py" ] && ok "Install the CLI at the stable path" || fail "Missing stable CLI" ""
@@ -192,7 +193,7 @@ out=$(hook stop "{\"cwd\":\"$REPO\"}")
 resumed_base=$($L snapshot --entry C-002 --base "$first_round_base")
 [ "$resumed_base" = "$first_round_base" ] && ok "Resume the same round from its original snapshot" || fail "Resume lost the starting tree" "$resumed_base"
 out=$(hook stop "{\"cwd\":\"$REPO\"}")
-expect "Resume the reminder after reactivating the same round" "$out" "Run lw-review to finish"
+expect "Resume the reminder after reactivating the same round" "$out" "Finish its Review and checkpoint using lw-develop"
 python3 -c 'import json, sys; assert set(json.loads(sys.argv[1])) == {"systemMessage"}' "$out" &&
   ok "Stop emits only the non-blocking message" || fail "Stop emitted extra control fields" "$out"
 out=$(hook stop "{\"cwd\":\"$REPO\"}"); [ -z "$out" ] && ok "Remind once for the same worktree state" || fail "Duplicate closeout reminder" "$out"
@@ -492,7 +493,7 @@ cat >> .light-work/feature-codex.md <<'EOF'
   - C-001.1 [global] Undefined input returns ok:false reason=none.
   - C-001.2 Defined values still reach handleResult.
 - Assumptions: None
-- Files: src/ui/page.ts
+- Files: src/ui/page.ts, src/search/voice.ts
 - Commit: (pending)
 - Verification: ✓ fixture passed | ✗ Not run: error path | ✗ fixture → failed
 - Rounds: R1 Requested
@@ -503,14 +504,59 @@ codex_edit() { # codex_edit <event> supplies a two-file patch with relative path
     "tool_input": {"input": "*** Begin Patch\n*** Update File: src/search/voice.ts\n@@\n-x\n+y\n*** Update File: src/ui/page.ts\n@@\n-a\n+b\n*** End Patch\n"}}))' "$REPO" \
     | python3 "$SCRIPT" hook "$1"
 }
-$L snapshot --entry C-001 >/dev/null
+out=$($L context --brief)
+expect "Brief handoff finds the open entry" "$out" "C-001 Handle missing input"
+grep -qF "Defined values still reach handleResult" <<<"$out" &&
+  fail "Brief handoff dumped historical constraint text" "$out"
+codex_base=$($L snapshot --entry C-001)
 out=$(codex_edit pre-edit); expect "Inject constraints for apply_patch" "$out" "C-001.1"
 expect "English global constraints are labeled" "$out" "C-001.1[global]"
-expect "Parse every file in a patch" "$out" "Constraints to preserve when editing src/ui/page.ts"
+expect "Group both paths under one local constraint" "$out" "Defined values still reach handleResult.  ⟵ src/search/voice.ts, src/ui/page.ts"
+[ "$(grep -cF 'Defined values still reach handleResult' <<<"$out")" -eq 1 ] &&
+  ok "A shared constraint appears once per patch" || fail "A patch repeated a shared constraint" "$out"
+hook session-start "{\"cwd\":\"$REPO\",\"source\":\"compact\"}" >/dev/null
+out=$($L context --brief)
+expect "The active starting tree is recoverable after compaction" "$out" "Active round: C-001 · Starting tree: $codex_base"
+out=$($L context --brief --files src/search/voice.ts)
+expect "Compaction makes the constraint text available again" "$out" "C-001.2 Defined values still reach handleResult."
+out=$(codex_edit pre-edit)
+expect "Newly touched files are linked to the known rule before edits" "$out" "C-001.2 (already shown this round)  ⟵ src/ui/page.ts"
+grep -qF 'Defined values still reach handleResult' <<<"$out" &&
+  fail "A file expansion repeated text already supplied by context" "$out"
+out=$(codex_edit pre-edit)
+[ -z "$out" ] && ok "The expanded scope is remembered" || fail "Repeated an unchanged edit context" "$out"
 out=$($L context)
 expect "English verification retains executed failures" "$out" "fixture → failed"
 grep -qF 'Not run: error path' <<<"$out" && fail "Unrun checks leaked into context" "$out" || ok "English verification omits unrun checks"
 echo 'export function onVoice2(res) { return res ?? { ok: false, reason: "none" }; }' >> src/ui/page.ts
+sed -i.bak '/^  - C-001.2 Defined values still reach handleResult\.$/a\
+  - C-001.3 The missing result is observable in onVoice2.
+' .light-work/feature-codex.md
+rm .light-work/feature-codex.md.bak
+out=$($L review --brief --base "$codex_base" --current-entry C-001)
+expect "Brief Review keeps the actual current-round scope" "$out" "C-001 (current round)"
+expect "Brief Review retains the reused constraint and its modified path" "$out" "C-001.2 (already shown this round)  ⟵ src/ui/page.ts"
+expect "Brief Review expands a previously unseen constraint" "$out" "C-001.3 The missing result is observable in onVoice2."
+grep -qF 'Selected Git diff excerpts' <<<"$out" && fail "Brief Review included default diff excerpts" "$out"
+out=$($L review --brief --hunks 1 --base "$codex_base" --current-entry C-001)
+expect "Brief Review can expand the diff on demand" "$out" "Selected Git diff excerpts"
+out=$($L review --base "$codex_base" --current-entry C-001)
+expect "Full Review still includes full constraint text" "$out" "C-001.2 Defined values still reach handleResult."
+expect "Full Review still includes default Git excerpts" "$out" "Selected Git diff excerpts"
+hook session-start "{\"cwd\":\"$REPO\",\"source\":\"resume\"}" >/dev/null
+out=$($L review --brief --base "$codex_base" --current-entry C-001)
+expect "A resumed Review redelivers text from the previous context" "$out" "C-001.2 Defined values still reach handleResult."
+cp .light-work/feature-codex.md "$TMP/codex-record.md"
+python3 - <<'PYCONSTRAINTS'
+from pathlib import Path
+record = Path(".light-work/feature-codex.md")
+text = record.read_text()
+rules = "".join("  - C-001.%d Keep fixture behavior %d.\n" % (i, i) for i in range(4, 16))
+record.write_text(text.replace("- Assumptions: None", rules + "- Assumptions: None"))
+PYCONSTRAINTS
+out=$(codex_edit pre-edit)
+expect "Show applicable rules beyond the former per-file limit" "$out" "C-001.15 Keep fixture behavior 15."
+cp "$TMP/codex-record.md" .light-work/feature-codex.md
 out=$(hook stop "{\"cwd\":\"$REPO\",\"last_assistant_message\":\"改好了，结果如下。\"}")
 expect "Remind about unclosed changes made via the shell" "$out" '"systemMessage"'
 echo '// 再改一点' >> src/ui/page.ts

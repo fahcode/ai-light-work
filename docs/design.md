@@ -12,6 +12,7 @@
 | `lw_state.py`, `lw_hooks.py`, `lw_install.py` | Round state, host hooks, and installation. |
 | `lw_report.py` | Offline review, diagrams, and Git diff evidence. |
 | `lw-record` | Capture the user's intent and testable constraints before editing. |
+| `lw-develop` | Run the automatic workflow using a short brief, file-scoped constraint lookups, and a concise current-round Review. |
 | `lw-edit` | Make the requested change and verify the affected behavior. |
 | `lw-review` | Explain what changed and complete the round using the selected scope. |
 | `lw-check` | Look for regressions, potential conflicts, and gaps in the evidence. |
@@ -95,7 +96,7 @@ The assistant supplies `view --lang TAG` from the same language decision as the 
 | Stop | `hook stop` | Compare the active round with its starting tree. Remind once per changed tree and skip while waiting for a decision. |
 | Git post-commit | `backfill` | Link a commit when its content identifies the reviewed entry. |
 
-The assistant activates a round through `lw-record` once it has identified an authorized development change. That skill initializes the branch record and uses `snapshot --entry` to bind the worktree's active round to its branch, entry, and starting tree. A matching checkpoint closes the round. Historical records and manual reviews remain available independently. Each worktree has one active round.
+The assistant activates a round through `lw-develop` once it has identified an authorized development change. It initializes the branch record and uses `snapshot --entry` to bind the worktree's active round to its branch, entry, and starting tree. The scoped lookup and edit hook share which constraint text and paths have been shown. Session start invalidates that memory so a resumed or compacted context can get the full text again. A matching checkpoint closes the round. Historical records and manual reviews remain available independently. Each worktree has one active round.
 
 PreToolUse recognizes configured editor tools and Codex patch paths. Stop compares Git trees, so it also covers edits made with shell commands during an active round. Git hooks leave source files untouched. Existing `core.hooksPath` configurations are left intact. Hook failures are reported once at the next session start or prompt. Use `LW_DEBUG=1` to inspect a failure directly.
 
