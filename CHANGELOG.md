@@ -1,5 +1,11 @@
 # Changelog
 
+## light-work 0.6.13 · 2026-11-30
+
+- Use one short skill for automatic recording, editing, and Review.
+- Scope edit constraints to the relevant files and reuse text already shown in the current round. Show new or changed constraints in full and refresh after session resume or context compaction.
+- Start automatic Review with a concise summary of the current Git diff. Preserve constraint checks, checkpoints, manual Check and Review scopes, and offline reports.
+
 ## light-work 0.6.12 · 2026-11-28
 
 - Clarify key behavior paths in Review diagrams and improve offline report navigation and evidence links.

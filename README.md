@@ -6,7 +6,7 @@ Light Work keeps track of what you asked an AI coding assistant to change and wh
 
 | Plugin | Version | Hosts |
 |---|---|---|
-| [light-work](plugins/light-work) | 0.6.12 | Claude Code, Codex, and CodeBuddy Code / WorkBuddy |
+| [light-work](plugins/light-work) | 0.6.13 | Claude Code, Codex, and CodeBuddy Code / WorkBuddy |
 
 Requires Python 3.8+ available as `python3`, and Git. The plugin works across languages and frameworks and uses the project's own verification commands. The current hooks and smoke tests use a POSIX-style shell. Native Windows host and Git Bash integration have not yet been verified; ensure the host can run `python3` and Git before using them.
 
@@ -45,11 +45,11 @@ codebuddy plugin marketplace add fahcode/ai-light-work
 codebuddy plugin install light-work@ai-light-work
 ```
 
-The repository includes CodeBuddy-compatible manifests. Hook behavior in a live CodeBuddy session remains unverified.
+The CodeBuddy CLI bundled with WorkBuddy can validate and install the plugin from a local marketplace. Hook dispatch inside an interactive CodeBuddy Code or WorkBuddy session still needs live verification.
 
 ## Daily workflow
 
-The automatic `lw-develop` skill carries out the three steps below with one set of instructions. It looks up only the relevant constraints before editing and starts Review with a concise summary of the current Git diff. The detailed skills remain available when more guidance or evidence is needed.
+The automatic `lw-develop` skill carries out the three steps below with one set of instructions. It reads constraints for the planned files, reuses constraint text already shown in the round, and starts Review with a concise summary of the actual Git diff. The assistant still verifies each affected constraint. The detailed skills remain available when more guidance or evidence is needed.
 
 | Skill | What it does |
 |---|---|
@@ -65,7 +65,7 @@ The Review is written for someone taking over the code. It describes the trigger
 
 | Situation | What to use |
 |---|---|
-| The assistant just finished an edit and you want to know what changed, why, and what it affects. | The editing workflow runs `lw-review` automatically. Use `lw-review C-xxx` to revisit a specific change later. |
+| The assistant just finished an edit and you want to know what changed, why, and what it affects. | The automatic workflow delivers a Review. Use `lw-review C-xxx` to revisit a specific change later. |
 | You suspect a regression or want to know whether an important scenario was tested. | Use `lw-check` for the latest entry or `lw-check C-xxx` for a specific one. Use `lw-check all` to look for regressions or conflicts across recorded changes. For small edits, the automatic Review is usually enough. |
 | You are preparing to merge a branch and want to see the full diff and its impact. | Use `lw-review branch` for an HTML merge report with links to the diff. If you also want a focused look for regressions or test gaps, run `lw-check branch` first. |
 
