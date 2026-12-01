@@ -1,5 +1,10 @@
 # Changelog
 
+## light-work 0.6.16 · 2026-12-02
+
+- Add the user-only `lw-systemic-fix` skill for repeated failures, cross-module responsibility, model-stage handoffs, and expensive reruns. Start with read-only diagnosis and a focused verification plan.
+- Keep the skill out of automatic development and other Light Work skills. Codex and Claude Code use explicit-only policies; WorkBuddy also denies model Skill calls while preserving the user's slash command.
+
 ## light-work 0.6.15 · 2026-12-01
 
 - Record and close development rounds independently of Git commits. Remove commit backfill and automatic settlement, and clean up legacy Light Work hooks while preserving project hooks.

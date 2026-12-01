@@ -6,7 +6,7 @@
 
 | 插件 | 版本 | 一句话 |
 |---|---|---|
-| [light-work](plugins/light-work) | 0.6.15 | 按分支自动维护改动记录：AI 改代码时自动记下你要什么，像靠谱的同事一样做最小改动，改完按复杂度给你看 review 卡片；需要时手动做冲突检查和可视化报告 |
+| [light-work](plugins/light-work) | 0.6.16 | 按分支自动维护改动记录：AI 改代码时自动记下你要什么，像靠谱的同事一样做最小改动，改完按复杂度给你看 review 卡片；需要时手动做冲突检查和可视化报告 |
 
 支持 **Claude Code**、**Codex** 和 **CodeBuddy Code / WorkBuddy**，共用同一份插件（同一套技能、钩子和脚本）。只依赖 Python 3.8+ 和 Git。
 
@@ -46,6 +46,7 @@
 | 合入前审阅整个分支 | `/lw-review branch` 生成分支合入报告 | ✓ |
 | 不用我管文件、状态、配置 | 零配置；每个分支只有 `.light-work/<分支>.md` 一个文件；Review 完成时保存本轮证据 | ✓ |
 | 在 CodeBuddy 里能用 | WorkBuddy 内置的 CodeBuddy CLI 可校验并安装插件 | ⚠ 交互会话中的钩子触发待验证 |
+| 排查反复修复和跨模块疑难问题 | 手动调用 `lw-systemic-fix`，先用证据找根因，再按授权实施 | ✓ |
 
 ## 设计目的
 
@@ -216,6 +217,18 @@ flowchart LR
 
 **查一行代码的来历**（不是命令，修 bug 时 `lw-edit` 会自己用，你也可以直接让 AI 跑）：`python3 ~/.light-work/lw.py why src/a.ts:42` → 这行是哪个提交、哪条改动记录引入的，当时的意图、约束、根因，后来有没有被推翻。还没提交的行，会归到登记了这个文件的 open 条目。
 
+### 排查反复出现的疑难问题
+
+遇到下面几种情况，可以主动调用 `lw-systemic-fix`。
+
+- 同一问题修了几次仍复发，或者修了一处，另一条路径又出错。
+- 根因可能跨模块、共享状态或模型阶段，需要查清哪一环出了问题。例如上游把未来规划变成了当前任务的禁项。
+- 整条链路重跑代价高，需要先用小范围对照判断该改哪里、是否值得重跑。
+
+Codex 里输入 `$light-work:lw-systemic-fix` 或在 `/skills` 里选择。Claude Code 和 CodeBuddy Code / WorkBuddy 里输入 `/light-work:lw-systemic-fix`。
+
+只有用户能主动启动这个技能，日常流程和其他 Light Work 技能都不会触发。默认只读，给出问题证据、修复落点和最小验证方案。明确授权实施后，沿用日常开发流程记录改动并交付 Review。回查已有改动是否引入回归或漏测时，用 `lw-check`。
+
 ### 背后的钩子
 
 | 时机 | 插件做什么 |
@@ -328,6 +341,7 @@ plugins/light-work/
   skills/lw-record/  lw-edit/             详细指引
   skills/lw-review/                      自动或手动
   skills/lw-check/                       按需检查
+  skills/lw-systemic-fix/               仅手动排查
 docs/design.md                       数据格式、分级规则、钩子行为
 tests/smoke.sh                       端到端冒烟测试
 ```

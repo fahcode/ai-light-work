@@ -1,6 +1,6 @@
 {
   "name": "light-work",
-  "version": "0.6.15",
+  "version": "0.6.16",
   "description": "Branch-local change records, focused edits, and evidence-based reviews. Use lw-review for change and merge reports, and lw-check for regressions and verification gaps.",
   "author": {
     "name": "fahcode"
@@ -13,5 +13,13 @@
   ],
   "license": "MIT",
   "homepage": "https://github.com/fahcode/ai-light-work",
-  "repository": "https://github.com/fahcode/ai-light-work"
+  "repository": "https://github.com/fahcode/ai-light-work",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^[Ss]kill$",
+        "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/lw_manual_skill.py\"", "timeout": 5 }]
+      }
+    ]
+  }
 }

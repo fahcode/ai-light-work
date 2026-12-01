@@ -6,7 +6,7 @@ Light Work keeps track of what you asked an AI coding assistant to change and wh
 
 | Plugin | Version | Hosts |
 |---|---|---|
-| [light-work](plugins/light-work) | 0.6.15 | Claude Code, Codex, and CodeBuddy Code / WorkBuddy |
+| [light-work](plugins/light-work) | 0.6.16 | Claude Code, Codex, and CodeBuddy Code / WorkBuddy |
 
 Requires Python 3.8+ available as `python3`, and Git. The plugin works across languages and frameworks and uses the project's own verification commands. The current hooks and smoke tests use a POSIX-style shell. Native Windows host and Git Bash integration have not yet been verified; ensure the host can run `python3` and Git before using them.
 
@@ -85,6 +85,14 @@ To trace why a line changed:
 ```bash
 python3 ~/.light-work/lw.py why src/example.py:42
 ```
+
+## Diagnose recurring failures
+
+Use `lw-systemic-fix` when fixes keep failing or affect other paths, when the cause may span modules or model stages, or when an expensive end-to-end rerun could be replaced by a focused comparison. Use `lw-check` to check a recorded change for regressions or missing verification.
+
+In Codex, select `light-work:lw-systemic-fix` from `/skills` or use `$light-work:lw-systemic-fix`. In Claude Code and CodeBuddy Code / WorkBuddy, use `/light-work:lw-systemic-fix`.
+
+Only the user can start this skill. It does not run in the automatic development workflow or from other Light Work skills. It starts with read-only diagnosis and gives you the evidence, where to fix the issue, and the smallest useful verification. If you authorize an edit, the usual development workflow records and reviews it.
 
 ## Local data and compatibility
 

@@ -16,8 +16,11 @@
 | `lw-edit` | Make the requested change and verify the affected behavior. |
 | `lw-review` | Explain what changed and complete the round using the selected scope. |
 | `lw-check` | Look for regressions, potential conflicts, and gaps in the evidence. |
+| `lw-systemic-fix` | Diagnose recurring or cross-module failures on explicit user invocation. |
 
 The CLI uses Python's standard library and Git. Rules are defined in `DEFAULTS`. No extra project configuration is required. Session startup installs independent Python modules in a content-addressed release directory. After the complete directory is in place, it atomically updates a small CLI launcher. In-flight commands continue using their original release, and a failed update leaves the previous launcher intact. The module source is not concatenated. The installation assumes a new installation and does not migrate older installations.
+
+`lw-systemic-fix` uses Codex's explicit-invocation policy and Claude Code's `disable-model-invocation` setting. WorkBuddy also needs a plugin-specific PreToolUse hook because it can resolve a hidden skill by name. The hook denies model calls for this skill and leaves user slash commands and other skills alone.
 
 ## Local records
 

@@ -22,6 +22,38 @@ hook() { # hook <event> <json>
   printf '%s' "$2" | python3 "$SCRIPT" hook "$1"
 }
 
+echo "Manual diagnostic skill"
+python3 - "$ROOT/plugins/light-work" "$TMP" <<'PYMANUAL'
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+plugin = pathlib.Path(sys.argv[1])
+manifest = json.loads((plugin / ".codebuddy-plugin/plugin.json").read_text())
+matcher, = manifest["hooks"]["PreToolUse"]
+assert re.fullmatch(matcher["matcher"], "Skill")
+assert re.fullmatch(matcher["matcher"], "skill")
+assert not re.fullmatch(matcher["matcher"], "Write")
+command, = matcher["hooks"]
+
+def call(tool_input):
+    return subprocess.run(command["command"], shell=True, check=True, text=True,
+                          input=json.dumps({"tool_name": "Skill", "tool_input": tool_input}),
+                          capture_output=True, cwd=sys.argv[2],
+                          env=dict(os.environ, CLAUDE_PLUGIN_ROOT=str(plugin))).stdout
+
+for tool_input in ({"skill": "light-work:lw-systemic-fix"},
+                   {"skill": "lw-systemic-fix"},
+                   {"command": " /light-work:lw-systemic-fix\treproduce the failure"}):
+    assert json.loads(call(tool_input))["hookSpecificOutput"]["permissionDecision"] == "deny"
+for skill in ("light-work:lw-develop", "lw-check", "another-plugin:lw-systemic-fix"):
+    assert call({"skill": skill}) == ""
+PYMANUAL
+ok "WorkBuddy denies model access to the manual skill and leaves other skills alone"
+
 cd "$REPO"
 git init -q -b main && git config user.email t@t && git config user.name t
 mkdir -p src/search
