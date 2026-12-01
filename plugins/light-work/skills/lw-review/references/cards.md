@@ -21,7 +21,7 @@ Lead with the result and surface any decision the reader needs to make. Combine 
 
 ## Diagrams
 
-For substantial branches, ordering, state changes, or dependencies in L2, L3 and branch reviews, use a main diagram after the conclusion. Add a focused diagram only when essential to explain an important path; otherwise use concise text. Trace nodes and transitions against actual callers, state and data; identify uncertain relationships in prose. Give each node a concise entry point, action, or outcome, and label transitions with actual conditions. Node and transition labels can cite `PATH:LINE`. Use a flow for paths, a sequence for ordered messages, and architecture for dependencies. Explain failures or shared state only when material to the change. The renderer falls back to a relationship list for cyclic, large, or hard-to-route graphs; do not imply it draws lifelines or a full topology in that case.
+Prefer one main diagram immediately after the short conclusion when it explains substantial branches, ordering, state changes, or dependencies more clearly than prose. Use this for L2 when helpful and prioritize it for complex L3 and branch reviews. Keep L0 and L1 concise. Let the diagram carry the main explanation and use prose for material effects, risks, and verification the reader still needs. Trace nodes and transitions against actual callers, state and data. Label transitions with actual conditions and cite `PATH:LINE` where useful. Use a flow for paths, a sequence for ordered messages, and architecture for dependencies. Cyclic, large, or hard-to-route graphs can appear as relationship lists.
 
 Each relationship uses one line in the form `Source -> Target | Optional label`. A flow with no branches can also use one step per line.
 
@@ -39,4 +39,15 @@ Worker -> Queue | Acknowledge task
 ```architecture
 Worker -> Store | Persist results
 Worker -> Queue | Claim and acknowledge tasks
+```
+
+## HTML navigation and file evidence
+
+Lead with the conclusion, then the key path or before-and-after behavior, then material impact and verification. Use headings only for sections with content. The page puts code evidence after the review and keeps the original record folded at the end.
+
+Add one short description per meaningfully changed file to a `file-notes` block. Use a backticked repo-relative path followed by plain text. Say what changed and mention a material impact or risk when specific to that file. Explain shared risks once in the review. A short description of their role is enough for tests and docs.
+
+```file-notes
+- `src/worker.py` Acknowledges tasks after the write succeeds, so failed writes remain eligible for retry.
+- `tests/test_worker.py` Covers a failed write followed by a successful retry.
 ```

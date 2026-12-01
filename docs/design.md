@@ -80,7 +80,9 @@ Each signal contributes its highest matching level. Effective changes exclude te
 
 `view` takes Markdown on stdin and can attach evidence for a selected range. The output is a self-contained `.light-work/<branch>.html`. The CLI escapes raw HTML, renders headings, lists and tables, and makes backticked `PATH:LINE` references clickable where the target exists in the selected diff. Excerpts prioritize cited lines. Large patches and generated files can be summarized.
 
-The page starts with scope, conclusions, and the report's key diagram. Section navigation, filename and path filtering, evidence expansion, and return links work offline. The original record is collapsed by default. Diagrams accept `flow`, `sequence`, and `architecture` blocks. A relationship is `Source -> Target | Optional label`. A simple flow can use one step per line. Mermaid blocks retain their source text. No browser runtime needs to be installed alongside the plugin.
+The page starts with scope, conclusions, and the report's key diagram when useful. The main navigation links to review sections and code evidence. The recorded intent and original record stay folded below the evidence. Filename and path filtering, evidence expansion, and return links work offline. Diagrams accept `flow`, `sequence`, and `architecture` blocks. A relationship is `Source -> Target | Optional label`. A simple flow can use one step per line. Mermaid blocks retain their source text. No browser runtime needs to be installed alongside the plugin.
+
+An optional `file-notes` block adds plain-text descriptions to collapsed file cards. Use one line per file with a bullet, backticked repo-relative path, and description. Notes are shown only for files in the selected Git range.
 
 Small reviews use a chat card. L3 and merge reports use HTML with a visible link. Before automatic closeout, verify the generated file and scope. If the file cannot be delivered, give the full review in chat with the reason. Manually rendering a report does not change the ledger or checkpoint.
 

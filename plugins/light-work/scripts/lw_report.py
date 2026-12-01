@@ -4,6 +4,8 @@ from html import escape
 import re
 import unicodedata
 
+REPORT_FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t]*$", re.M | re.S)
+
 # Only renderer-owned labels are translated. The caller supplies the authored report.
 REPORT_ZH = {
     "%s (current round)": "%s 的本轮改动",
@@ -151,6 +153,7 @@ button:hover {{ background: var(--accent) }}
 .file[open] summary {{ background: var(--surface); border-bottom: 1px solid var(--border) }}
 .file > p {{ padding-inline: .75rem }}
 .file .meta {{ font-weight: 400; margin-inline-start: .75rem }}
+.file-note {{ display: block; margin-block-start: .25rem; font-weight: 400 }}
 .hunk {{ padding-block: .5rem }}
 .hunk + .hunk {{ border-top: 1px solid var(--border) }}
 .hunk header {{ font: .875rem/1.25rem ui-monospace, monospace; padding: .5rem .75rem;
@@ -269,7 +272,7 @@ if (evidenceToggle) {{
   files.forEach(file => file.addEventListener('toggle', updateToggle));
   updateToggle();
 }}
-const observedHeadings = Array.from(document.querySelectorAll('.report h2[id], #evidence, #record-summary, #ledger-raw'));
+const observedHeadings = Array.from(document.querySelectorAll('.report h2[id], #evidence'));
 if ('IntersectionObserver' in window) {{
   const observer = new IntersectionObserver(entries => {{
     const visible = entries.filter(entry => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
@@ -338,7 +341,7 @@ def patch_excerpt(hunk, references, limit=40):
     return [(i + 1, rows[i]) for i in sorted(selected)]
 
 
-def render_evidence(files, skipped, references, text):
+def render_evidence(files, skipped, references, notes, text):
     nav, panels, locations = [], [], {}
     for i, (path, diff) in enumerate(sorted(files.items()), 1):
         file_id = "file-%d" % i
@@ -349,9 +352,11 @@ def render_evidence(files, skipped, references, text):
                    f'<strong>{escape(name)}</strong>{directory}</a>')
         locations[path] = (file_id, {})
         counts = text("Binary file") if diff["binary"] else "+%d / −%d" % (diff["add"], diff["del"])
+        note = f'<span class="file-note">{escape(notes[path])}</span>' if path in notes else ""
+        summary = (f'<summary><code translate="no">{label}</code>'
+                   f'<span class="meta">{counts}</span>{note}</summary>')
         if path in skipped:
-            panels.append(f'<details class="file" id="{file_id}"><summary><code translate="no">{label}</code>'
-                          f'<span class="meta">{counts}</span></summary>'
+            panels.append(f'<details class="file" id="{file_id}">{summary}'
                           f'<p>{text("Patch omitted. File totals are available above.")}</p></details>')
             continue
         cited = references.get(path, set())
@@ -390,8 +395,7 @@ def render_evidence(files, skipped, references, text):
         if len(selected) < len(indexed):
             body += '<p class="meta">%s</p>' % (
                 text("%d more hunks. Use Git for the full diff.") % (len(indexed) - len(selected)))
-        panels.append(f'<details class="file" id="{file_id}"><summary><code translate="no">{label}</code>'
-                      f'<span class="meta">{counts}</span></summary>{body}</details>')
+        panels.append(f'<details class="file" id="{file_id}">{summary}{body}</details>')
     return "".join(nav), "".join(panels), locations
 
 
@@ -517,16 +521,18 @@ def render_diagram(kind, source, inline, text, ui_attr):
     return f'<figure class="diagram {variant}"><figcaption{ui_attr}>{text(caption)}</figcaption>{body}</figure>'
 
 
-def render_report(report, locations, text, ui_attr):
+def render_report(parts, locations, text, ui_attr):
     """Render the report's Markdown subset, escaping raw HTML."""
     def inline(value):
         return report_inline(value, locations, text)
 
     blocks, headings = [], []
-    for i, part in enumerate(re.split(r"(?m)^```([^\n]*)\n(.*?)^```[ \t]*$", report, flags=re.S), 0):
+    for i, part in enumerate(parts):
         if i % 3 == 1:
             language = part.strip()
         elif i % 3 == 2:
+            if language == "file-notes":
+                continue
             if language in ("flow", "sequence", "architecture"):
                 blocks.append(render_diagram(language, part, inline, text, ui_attr))
             elif language == "mermaid":
@@ -578,8 +584,16 @@ def review_page(title, branch, report, ledger, analysis, lang="en"):
     title = title or text("Change review")
     files = analysis["evidence"] if analysis else {}
     skipped = set(analysis["skipped"]) if analysis else set()
-    file_nav, panels, locations = render_evidence(files, skipped, report_references(report), text)
-    sections, headings = [], []
+    parts = REPORT_FENCE.split(report)
+    notes = {}
+    for language, source in zip(parts[1::3], parts[2::3]):
+        if language.strip() == "file-notes":
+            for line in source.splitlines():
+                match = re.fullmatch(r"- `([^`]+)`[ \t]+(\S.*)", line.strip())
+                if match and match[1] in files:
+                    notes.setdefault(match[1], match[2])
+    file_nav, panels, locations = render_evidence(files, skipped, report_references(report), notes, text)
+    sections = []
     facts = overview = ""
     scope = branch
     if analysis:
@@ -597,8 +611,9 @@ def review_page(title, branch, report, ledger, analysis, lang="en"):
                 overview = ('<details class="panel record-summary" id="record-summary">'
                             f'<summary{ui_attr}>{text("Recorded intent and verification")}</summary><dl>'
                             + "".join(values) + "</dl></details>")
-    if report:
-        content, headings = render_report(report, locations, text, ui_attr)
+    content, headings = render_report(parts, locations, text, ui_attr)
+    report = ""
+    if content:
         sections.extend(headings or [("report", text("Review summary"))])
         report = '<section class="panel report" id="report">' + content + "</section>"
     evidence = ""
@@ -611,9 +626,6 @@ def review_page(title, branch, report, ledger, analysis, lang="en"):
         evidence = (f'<section class="panel" id="evidence"{ui_attr}><div class="evidence-heading"><h2>{text("Code evidence")}</h2>'
                     + '<div class="evidence-actions">' + toggle + back + '</div></div>') + (
             panels or f'<p>{text("No file changes in this scope.")}</p>') + "</section>"
-    if overview:
-        sections.append(("record-summary", text("Recorded intent and verification")))
-    sections.append(("ledger-raw", text("Original change record")))
     authored = {section_id for section_id, _ in headings}
     nav = '<div class="nav-sections">' + "".join(
         '<a class="nav-section" href="#%s"%s>%s</a>' % (

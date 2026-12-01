@@ -403,6 +403,11 @@ Client -> Search service | Query
 Search service -> Cache | Read
 Search service -> API | Fetch
 ```
+
+```file-notes
+- `src/search/voice.ts` Keep <empty> inputs out of the success path.
+- `missing.ts` This note is outside the selected range.
+```
 LW_REPORT
 page=$(cat .light-work/feature-voice.html)
 overview=${page#*id=\"record-summary\">}
@@ -416,6 +421,20 @@ expect "An entry report displays its scope" "$page" 'C-002 (1 completed round)'
 expect "Section navigation points to the title" "$page" '<a class="nav-section" href="#section-1">Key changes</a>'
 expect "Review sections have distinct anchors" "$page" '<h2 id="section-1">Key changes</h2>'
 expect "File evidence has an offline filter" "$page" 'id="file-filter" type="search"'
+expect "A file note is escaped and visible in the collapsed summary" "$page" '<span class="file-note">Keep &lt;empty&gt; inputs out of the success path.</span></summary>'
+python3 - .light-work/feature-voice.html <<'PYREPORT'
+from pathlib import Path
+import sys
+
+page = Path(sys.argv[1]).read_text()
+nav = page.split('</nav>', 1)[0].split('<nav ', 1)[1]
+assert nav.index('href="#section-1"') < nav.index('href="#evidence"')
+assert 'href="#ledger-raw"' not in nav and 'href="#record-summary"' not in nav
+assert '<details class="file" id="file-1"><summary>' in page
+assert 'This note is outside the selected range.' not in page
+assert page.count('Keep &lt;empty&gt; inputs out of the success path.') == 1
+PYREPORT
+ok "Navigation prioritizes review and evidence, and notes stay in scope"
 expect "Evidence links back to the review" "$page" '<a id="back-to-review" href="#report">Back to review</a>'
 expect "A source reference points to a Git diff row" "$page" 'href="#file-1-hunk-1-line-3"><code translate="no">src/search/voice.ts:3</code>'
 expect "The linked diff row exists" "$page" 'id="file-1-hunk-1-line-3"'
