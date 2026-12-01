@@ -14,7 +14,7 @@ Commands used by skills:
   ask                          Suppress the closeout reminder while awaiting a decision.
   conflicts                    Inspect overlap and reversions.
   why PATH:LINE                Trace a line to a commit and recorded intent.
-  lint | stats | backfill
+  lint | stats
   view [--scope SCOPE] < report.md   Render an offline HTML report.
 
 Branch-local files live under .light-work/. Snapshots use private Git refs
@@ -31,12 +31,11 @@ import sys
 
 from lw_git import (LEDGER_DIR, current_branch, detect_base, die, git, git_ok,
                     merge_base, parse_diff, repo_root, worktree_tree)
-from lw_record import (FIELD_ALIASES, FIELD_RE, HEADER_RE, active_constraints,
-                       index_line, ledger_path, page_path, parse_ledger, path_match)
+from lw_record import active_constraints, index_line, ledger_path, page_path, parse_ledger, path_match
 from lw_analysis import (analyze, change_entries, changed_symbols, checkpoint_chain,
                          cp_ref, glob_hit, resolve_range, start_ref)
 from lw_state import constraint_text, constraint_updates, state_clear, state_load, state_save
-from lw_hooks import cmd_hook, note_error, rel_to_root
+from lw_hooks import cleanup_legacy_post_commit, cmd_hook, rel_to_root
 
 DEFAULTS = {
     "module_depth": 2,
@@ -79,7 +78,7 @@ def today():
 LEDGER_HEAD = """# Change record · {branch}
 
 > Base: {base} · Created: {date} · Maintained by ai-light-work for this branch.
-> Extend open entries. Append new entries after settlement. To replace a constraint, use `Related: supersedes C-xxx.n`。
+> Extend the same intent or append an entry for a new intent. To replace a constraint, use `Related: supersedes C-xxx.n`。
 
 """
 
@@ -95,26 +94,6 @@ def ensure_exclude(root):
             f.write("\n# ai-light-work (local change records)\n/%s/\n" % LEDGER_DIR)
 
 
-HOOK_LINE = 'python3 "$HOME/.light-work/lw.py" backfill 2>/dev/null || true  # ai-light-work'
-
-
-def install_hook(root):
-    if git("config", "--get", "core.hooksPath", check=False).strip():
-        print("  · Existing core.hooksPath detected. Git's post-commit hook was not installed.")
-        return
-    hp = git("rev-parse", "--git-path", "hooks/post-commit", cwd=root).strip()
-    if not os.path.isabs(hp):
-        hp = os.path.join(root, hp)
-    txt = open(hp, encoding="utf-8").read() if os.path.exists(hp) else "#!/bin/sh\n"
-    if "ai-light-work" in txt:
-        return
-    os.makedirs(os.path.dirname(hp), exist_ok=True)
-    with open(hp, "w", encoding="utf-8") as f:
-        f.write(txt.rstrip("\n") + "\n" + HOOK_LINE + "\n")
-    os.chmod(hp, 0o755)
-    print("  · Installed the post-commit hook to link commits to change records.")
-
-
 def make_commit(tree, msg, *parents):
     args = ["commit-tree", tree, "-m", msg]
     for parent in parents:
@@ -127,19 +106,13 @@ def make_commit(tree, msg, *parents):
     return git(*args, env=env).strip()
 
 
-def init_ledger(root, cfg, quiet=False, hook=True):
-    """Create local storage, hook, branch record and initial snapshot if needed."""
+def init_ledger(root, cfg, quiet=False):
+    """Create local storage, branch record and initial snapshot if needed."""
     say = (lambda *x: None) if quiet else print
     br = current_branch()
     os.makedirs(os.path.join(root, LEDGER_DIR), exist_ok=True)
     ensure_exclude(root)
-    if hook:
-        try:
-            import contextlib, io
-            with contextlib.redirect_stdout(io.StringIO()):
-                install_hook(root)
-        except Exception as e:
-            note_error("install post-commit hook", e)
+    cleanup_legacy_post_commit(root)
     base = detect_base()
     lp = ledger_path(root, br)
     created = False
@@ -471,74 +444,6 @@ def cmd_lint(a):
     print("✓ Change record valid (%d entries)" % len(entries))
 
 
-def cmd_backfill(a):
-    root = repo_root()
-    lp = ledger_path(root)
-    if not os.path.exists(lp):
-        return
-    sha = git("rev-parse", "--short", a.commit).strip()
-    files = set(git("diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", a.commit).split("\0")) - {""}
-    entries, _ = parse_ledger(lp)
-    targets = [e for e in entries if e["type"] != "baseline" and e["status"] != "dropped"
-               and (e["status"] == "open" or not e["shas"])
-               and any(path_match(f, e["files"]) for f in files) and sha not in e["shas"]]
-    if not targets:
-        return
-    expected = {e["id"]: {} for e in targets}
-    for round_ in checkpoint_chain():
-        if round_["entry"] not in expected:
-            continue
-        changed = git("diff", "--name-only", "--no-renames", "-z", round_["from"], round_["tree"]).split("\0")
-        for path in filter(None, changed):
-            expected[round_["entry"]][path] = round_["tree"]
-
-    # Check the committed content against the checkpoint before linking an entry.
-    differences = {}
-    tid = set()
-    for entry, paths in expected.items():
-        if files.isdisjoint(paths):
-            continue
-        for path, tree in paths.items():
-            if tree not in differences:
-                differences[tree] = set(git("diff", "--name-only", "--no-renames", "-z", tree, a.commit).split("\0"))
-            if path in differences[tree]:
-                break
-        else:
-            tid.add(entry)
-
-    if not tid:
-        return
-    lines = open(lp, encoding="utf-8").read().splitlines()
-    settle = {e["id"] for e in targets if e["id"] in tid and e["status"] == "open" and e["level"] is not None}
-    entries_with_commit_field = {e["id"]: "Commit" in e["fields"] for e in targets}
-    out, cur, done = [], None, set()
-    for ln in lines:
-        m = HEADER_RE.match(ln.strip()) if ln.startswith("### ") else None
-        if m:
-            cur = m.group(1)
-            # Settle reviewed entries whose checkpoint matches the commit.
-            if cur in settle:
-                ln = ln.replace(" · open", " · settled", 1)
-        if cur in tid and cur not in done and FIELD_RE.match(ln):
-            label = FIELD_RE.match(ln).group(1).strip()
-            if FIELD_ALIASES.get(label, label) == "Commit":
-                val = FIELD_RE.match(ln).group(2).strip()
-                val = "" if val.startswith(("(", "（", "待")) else val
-                ln = "- %s: %s" % (label, ", ".join(x for x in (val, sha) if x))
-                done.add(cur)
-        out.append(ln)
-        # Insert a missing commit field after the files field, using the same language.
-        field = FIELD_RE.match(ln)
-        if cur in tid and cur not in done and field:
-            label = field.group(1).strip()
-            if FIELD_ALIASES.get(label, label) == "Files" and not entries_with_commit_field.get(cur):
-                commit_label = "提交" if label in FIELD_ALIASES else "Commit"
-                out.append("- %s: %s" % (commit_label, sha))
-                done.add(cur)
-    open(lp, "w", encoding="utf-8").write("\n".join(out) + "\n")
-    print("ai-light-work: Linked %s to %s" % (sha, ", ".join(sorted(done))))
-
-
 def cmd_stats(a):
     root = repo_root()
     entries, _ = parse_ledger(ledger_path(root))
@@ -832,7 +737,6 @@ def main():
     sp.add_parser("ask", help="Call before asking the user to resolve a conflict.").set_defaults(fn=cmd_ask)
     p = sp.add_parser("why", help="Find the change record for a line."); p.add_argument("targets", nargs="+", metavar="PATH:LINE")
     p.set_defaults(fn=cmd_why)
-    p = sp.add_parser("backfill"); p.add_argument("--commit", default="HEAD"); p.set_defaults(fn=cmd_backfill)
     sp.add_parser("stats").set_defaults(fn=cmd_stats)
     p = sp.add_parser("view"); p.add_argument("--open", action="store_true")
     p.add_argument("--lang", type=report_language_tag, default="en", help="Report language tag (default: en).")

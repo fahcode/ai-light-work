@@ -34,7 +34,7 @@ Ask before an edit would clearly break an active constraint the user did not add
 - Level: Pending
 ```
 
-Keep the user's wording where it defines the intent. Prefer one to three testable behavior constraints. List only assumptions used to proceed. Add `Root cause: Pending` for bugs. Use `bug`, `change`, `refactor`, or `chore`. Git backfills `Commit` when it can verify ownership. Keep secrets and personal data out of the record.
+Keep the user's wording where it defines the intent. Prefer one to three testable behavior constraints. List only assumptions used to proceed. Add `Root cause: Pending` for bugs. Use `bug`, `change`, `refactor`, or `chore`. Keep secrets and personal data out of the record.
 
 New entries use the English field labels above. When updating a legacy entry, keep its existing labels and use the same language for any new fields on that entry. Use the user's language for the entry's content.
 

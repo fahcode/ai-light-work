@@ -3,7 +3,9 @@ import datetime as _dt
 import json
 import os
 import re
+import stat
 import sys
+import tempfile
 from lw_git import LEDGER_DIR, git, worktree_tree
 from lw_install import install_release
 from lw_record import active_constraints, ledger_path, parse_ledger
@@ -29,6 +31,40 @@ def note_error(where, e):
             f.write("%s %s: %s" % (_dt.datetime.now().strftime("%m-%d %H:%M"), where, e))
     except Exception:
         pass
+
+
+LEGACY_BACKFILL = b'python3 "$HOME/.light-work/lw.py" backfill 2>/dev/null || true  # ai-light-work'
+
+
+def cleanup_legacy_post_commit(root):
+    """Remove only hooks or trailing commands known to come from Light Work."""
+    try:
+        if git("config", "--get", "core.hooksPath", check=False, cwd=root).strip():
+            return
+        rel = git("rev-parse", "--git-path", "hooks/post-commit", cwd=root).strip()
+        path = os.path.join(root, rel)
+        if os.path.islink(path) or not os.path.isfile(path):
+            return
+        with open(path, "rb") as hook:
+            lines = hook.readlines()
+            mode = stat.S_IMODE(os.fstat(hook.fileno()).st_mode)
+        if not lines or lines[-1].rstrip(b"\r\n") != LEGACY_BACKFILL:
+            return
+        if lines[:-1] == [b"#!/bin/sh\n"]:
+            os.unlink(path)
+            return
+        # Preserve the rest of a project hook byte for byte, even if it is not a shell script.
+        fd, temporary = tempfile.mkstemp(dir=os.path.dirname(path))
+        try:
+            with os.fdopen(fd, "wb") as hook:
+                hook.writelines(lines[:-1])
+            os.chmod(temporary, mode)
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    except (OSError, RuntimeError) as e:
+        note_error("remove old Light Work post-commit hook", e)
 
 
 def take_error():
@@ -102,6 +138,7 @@ def hook_session_start(root, data):
         install_release()
     except Exception as e:
         note_error("install light-work", e)
+    cleanup_legacy_post_commit(root)
     # A new, resumed or compacted context may no longer contain earlier messages.
     st = state_load(root)
     if st.get("shown_constraints"):

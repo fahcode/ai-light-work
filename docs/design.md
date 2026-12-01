@@ -51,7 +51,7 @@ A record lives at `.light-work/<branch>.md`. Detached HEAD records use `detached
 | `refs/light-work/start/<slug>` | Initial worktree snapshot when the change record is created |
 | `refs/light-work/cp/<slug>` | Completed rounds, with an entry ID and starting tree for each round |
 
-Snapshots use a temporary copy of the index and preserve its timestamp so Git can detect rapid same-size edits. Tracked and unignored untracked changes are included. The real index is left alone. A checkpoint keeps the before and after trees addressable. The post-commit hook verifies committed file contents against the checkpoint before linking an entry and settling it.
+Snapshots use a temporary copy of the index and preserve its timestamp so Git can detect rapid same-size edits. Tracked and unignored untracked changes are included. The real index is left alone. A checkpoint keeps the before and after trees addressable. The checkpoint records the completed review evidence independently of Git commits. Historical commit links remain readable.
 
 `review` and `check` use the same scope:
 
@@ -94,11 +94,10 @@ The assistant supplies `view --lang TAG` from the same language decision as the 
 | UserPromptSubmit | `hook prompt` | End the previous hook activation. The assistant can explicitly reactivate an unfinished development round when resuming it. |
 | PreToolUse | `hook pre-edit` | During an active round, show matching constraints and deduplicate unchanged text. |
 | Stop | `hook stop` | Compare the active round with its starting tree. Remind once per changed tree and skip while waiting for a decision. |
-| Git post-commit | `backfill` | Link a commit when its content identifies the reviewed entry. |
 
 The assistant activates a round through `lw-develop` once it has identified an authorized development change. It initializes the branch record and uses `snapshot --entry` to bind the worktree's active round to its branch, entry, and starting tree. The scoped lookup and edit hook share which constraint text and paths have been shown. Session start invalidates that memory so a resumed or compacted context can get the full text again. A matching checkpoint closes the round. Historical records and manual reviews remain available independently. Each worktree has one active round.
 
-PreToolUse recognizes configured editor tools and Codex patch paths. Stop compares Git trees, so it also covers edits made with shell commands during an active round. Git hooks leave source files untouched. Existing `core.hooksPath` configurations are left intact. Hook failures are reported once at the next session start or prompt. Use `LW_DEBUG=1` to inspect a failure directly.
+PreToolUse recognizes configured editor tools and Codex patch paths. Stop compares Git trees, so it also covers edits made with shell commands during an active round. Session start and `init` clean up the old Light Work post-commit hook or its exact trailing command in an existing project hook. Custom `core.hooksPath` settings and symlinked hooks are left alone. Hook failures are reported once at the next session start or prompt. Use `LW_DEBUG=1` to inspect a failure directly.
 
 ## Command reference
 
@@ -118,5 +117,4 @@ python3 ~/.light-work/lw.py view --scope branch --lang en < report.md
 python3 ~/.light-work/lw.py ask
 python3 ~/.light-work/lw.py lint
 python3 ~/.light-work/lw.py stats
-python3 ~/.light-work/lw.py backfill
 ```

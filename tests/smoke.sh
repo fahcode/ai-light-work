@@ -108,8 +108,51 @@ PYLAZY
 ok "Non-report commands do not load the report renderer"
 printf '## 测试\n\n```flow\nA -> B | yes\n```\n' | $L view --title '中文 path' >/dev/null 2>&1 && fail "Rendered before the record was initialized" "" || ok "View still requires a change record"
 out=$(cd src/search && $L init); expect "Allow initialization from a project subdirectory" "$out" ".light-work/main.md"
-[ -x .git/hooks/post-commit ] && git check-ignore .light-work/main.md >/dev/null &&
-  ok "Initialize the current repository's hook and local exclude" || fail "Initialization used the wrong Git directory" "$out"
+[ ! -e .git/hooks/post-commit ] && git check-ignore .light-work/main.md >/dev/null &&
+  ok "Initialize local exclude without installing a commit hook" || fail "Initialization used the wrong Git directory" "$out"
+(
+  cd "$TMP"
+  git init -q -b main existing-hook
+  cd existing-hook
+  git config user.email t@t
+  git config user.name t
+  post_commit=.git/hooks/post-commit
+  legacy_backfill='python3 "$HOME/.light-work/lw.py" backfill 2>/dev/null || true  # ai-light-work'
+  printf '%s\n' '#!/bin/sh' "$legacy_backfill" > "$post_commit"
+  chmod +x "$post_commit"
+  hook session-start "{\"cwd\":\"$PWD\"}" >/dev/null
+  [ ! -e "$post_commit" ] && [ ! -e .light-work ]
+  ok "Session start removes a standalone legacy hook without creating a record"
+  cat > "$TMP/project-post-commit" <<'EOF'
+#!/usr/bin/env node
+require('fs').appendFileSync('project-hook-ran', 'ran\n')
+EOF
+  cp "$TMP/project-post-commit" "$post_commit"
+  chmod 750 "$post_commit"
+  $L init >/dev/null
+  cmp "$TMP/project-post-commit" "$post_commit"
+  ok "Initialization leaves an existing project hook intact"
+
+  printf '%s\n' "$legacy_backfill" >> "$post_commit"
+  $L init >/dev/null
+  $L init >/dev/null
+  cmp "$TMP/project-post-commit" "$post_commit"
+  python3 -c 'import os, stat, sys; assert stat.S_IMODE(os.stat(sys.argv[1]).st_mode) == 0o750' "$post_commit"
+  if command -v node >/dev/null; then
+    git commit -qm "run the repaired project hook" --allow-empty
+    [ "$(cat project-hook-ran)" = ran ]
+  fi
+  ok "Remove the old appended command and preserve the project hook"
+
+  mkdir custom-hooks
+  cp "$TMP/project-post-commit" custom-hooks/post-commit
+  git config core.hooksPath custom-hooks
+  $L init >/dev/null
+  cmp "$TMP/project-post-commit" custom-hooks/post-commit
+  cmp "$TMP/project-post-commit" "$post_commit"
+  ok "Leave custom hook paths alone"
+)
+pass=$((pass + 4))
 git checkout -q --detach
 out=$($L init)
 expect "Use the current commit to identify detached HEAD" "$out" ".light-work/detached-$(git rev-parse --short HEAD).md"
@@ -152,7 +195,6 @@ cat >> .light-work/feature-voice.md <<'EOF'
 - 假设: 无
 - 根因: 待查
 - 文件: src/search/voice.ts
-- 提交: (待提交)
 - 验证: ✗ 未验证
 - 过程: R1 用户提出
 - 级别: 待定
@@ -229,7 +271,6 @@ cat >> .light-work/feature-voice.md <<'EOF'
   - C-003.1 任何失败返回 ok:false reason=fail
 - 假设: 无
 - 文件: src/search/voice.ts
-- 提交: (待提交)
 - 验证: ✗ 未验证
 - 过程: R1 用户提出
 - Level: L1
@@ -303,13 +344,24 @@ out=$(hook prompt "{\"cwd\":\"$REPO\",\"prompt\":\"还是不对\"}")
 [ -z "$out" ] && ok "Old third rounds do not inject prompt guidance" || fail "Recorded history influenced an idle prompt" "$out"
 out=$($L lint || true); expect "Reject a claim without verification evidence" "$out" "is not evidence"
 
-echo "Commit links, settlement and reports"
+echo "Commits, historical links and reports"
 sed -i.bak 's/- 验证: ✓ 应该没问题/- 验证: ✗ 未验证/' .light-work/feature-voice.md && rm -f .light-work/feature-voice.md.bak
+cp .light-work/feature-voice.md "$TMP/before-commit.md"
 git add -A && git commit -qm wip
-grep -q "C-003 · 2026-11-20 · change · settled" .light-work/feature-voice.md && ok "Settle the entry whose checkpoint matches the commit" || fail "Automatic settlement failed" "$(grep '^###' .light-work/feature-voice.md)"
-grep -q "C-002 · 2026-11-20 · bug · open" .light-work/feature-voice.md && ok "Keep a nonmatching entry open even if it shares a file" || fail "The commit settled the wrong entry" "$(grep '^###' .light-work/feature-voice.md)"
-out=$($L lint); expect "Lint accepts the settled entry" "$out" "Change record valid"
-grep -q "提交: [0-9a-f]\{7\}" .light-work/feature-voice.md && ok "Post-commit records the SHA" || fail "Commit link failed" "$(grep 提交 .light-work/feature-voice.md)"
+cmp "$TMP/before-commit.md" .light-work/feature-voice.md &&
+  ok "A matching commit leaves the reviewed record unchanged" || fail "Commit rewrote the record" ""
+# Keep exercising evidence from older ledgers that already recorded a commit.
+python3 - "$(git rev-parse --short HEAD)" <<'PYLEGACY'
+from pathlib import Path
+import sys
+
+record = Path('.light-work/feature-voice.md')
+before, entry = record.read_text().split('### C-003 ·', 1)
+entry = entry.replace(' · open · ', ' · settled · ', 1)
+entry = entry.replace('- 文件: src/search/voice.ts\n', '- 文件: src/search/voice.ts\n- 提交: ' + sys.argv[1] + '\n', 1)
+record.write_text(before + '### C-003 ·' + entry)
+PYLEGACY
+out=$($L lint); expect "Lint accepts an existing settled entry" "$out" "Change record valid"
 out=$($L why src/search/voice.ts:2); expect "Why links a line, commit and entry" "$out" "C-003"
 expect "Why includes recorded intent" "$out" "Intent:"
 out=$($L why src/ui/page.ts:2); expect "Why recognizes code already on the base branch" "$out" "already on the base branch"
@@ -591,7 +643,7 @@ out=$(hook prompt "{\"cwd\":\"$REPO\",\"prompt\":\"看看这个函数\"}"); expe
 expect "Include the source of the hook failure" "$out" "Hook stop: boom"
 out=$(hook prompt "{\"cwd\":\"$REPO\",\"prompt\":\"看看这个函数\"}"); grep -qF "A previous hook failed" <<<"$out" && fail "The hook failure notice repeated" "$out" || ok "Report a hook failure once"
 
-echo "Backfill separate commits to one file"
+echo "Snapshot preserves staged and unstaged changes"
 git checkout -qb feature/partial
 $L init >/dev/null
 shared='src/shared settings.ts'
@@ -630,14 +682,11 @@ second_base=$($L snapshot)
 git add -- "$shared"
 printf 'export const label = "new";\nexport const timeout = 8;\n' > "$shared"
 $L checkpoint --entry C-002 --base "$second_base" >/dev/null
-out=$(git commit -qm 'stage only label' 2>&1)
-expect "Link only the staged text change" "$out" "to C-001"
-grep -q 'C-002 · 2026-11-20 · change · open' .light-work/feature-partial.md && ok "Keep the uncommitted timeout change open" || fail "A partial commit settled the wrong entry" "$out"
+cp .light-work/feature-partial.md "$TMP/before-partial-commits.md"
+git commit -qm 'stage only label'
 git add -- "$shared"
-out=$(git commit -qm 'stage timeout' 2>&1)
-expect "Link the next commit to the timeout entry" "$out" "to C-002"
-grep -q 'C-002 · 2026-11-20 · change · settled' .light-work/feature-partial.md && ok "Settle the timeout entry after its commit" || fail "The second commit did not settle its entry" "$out"
-commit_lines=$(grep -cE '^- Commit: [0-9a-f]{7,40}$' .light-work/feature-partial.md)
-[ "$commit_lines" = "2" ] && ok "English entries get English commit fields" || fail "English commit fields" "$commit_lines"
+git commit -qm 'stage timeout'
+cmp "$TMP/before-partial-commits.md" .light-work/feature-partial.md &&
+  ok "Partial and later commits leave both records unchanged" || fail "A partial commit rewrote a record" ""
 
 echo; echo "All $pass tests passed"

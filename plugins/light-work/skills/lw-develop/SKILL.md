@@ -9,7 +9,7 @@ Use for authorized edits to code, configuration, tests, or development docs. Lea
 
 ## Record before editing
 
-Run `$LW context --brief` to locate the branch record and open entries. Initialize with `$LW init` if needed. To continue the same intent, read its entry, including recorded failures and assumptions. Otherwise use `$LW next-id`; for a related settled entry add `Related: relates C-xxx`.
+Run `$LW context --brief` to locate the branch record and relevant entries. Initialize with `$LW init` if needed. To continue the same intent, read its entry, including recorded failures and assumptions. For a new intent use `$LW next-id` and add `Related: relates C-xxx` if it builds on earlier work.
 
 ```markdown
 ### C-005 · YYYY-MM-DD · change · open · Short title

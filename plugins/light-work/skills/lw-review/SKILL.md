@@ -33,7 +33,7 @@ In automatic review, add needed comments for changed behavior and non-obvious co
 
 ## Complete the entry during automatic review
 
-Update actual `Files`, executed `Verification`, `Rounds`, and `Level` (maximum across rounds). For bugs, add the confirmed `Root cause` and source location. Change constraints only when the user changes the intent. Use the entry's existing field labels when updating legacy records. Run `$LW lint`. Git normally links commits and settles reviewed entries when the commit matches their checkpoint.
+Update actual `Files`, executed `Verification`, `Rounds`, and `Level` (maximum across rounds). For bugs, add the confirmed `Root cause` and source location. Change constraints only when the user changes the intent. Use the entry's existing field labels when updating legacy records. Run `$LW lint`.
 
 ## Prepare the visible Review
 
