@@ -1,5 +1,10 @@
 # Changelog
 
+## light-work 0.6.14 · 2026-12-01
+
+- Use one guide for automatic and manual Reviews. Explain what changed, what happens now, and any material impact or risk for someone seeing the change for the first time.
+- Keep small changes to a short card and describe the condition and consequence of important risks or verification gaps.
+
 ## light-work 0.6.13 · 2026-11-30
 
 - Use one short skill for automatic recording, editing, and Review.
