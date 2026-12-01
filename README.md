@@ -59,7 +59,7 @@ The automatic `lw-develop` skill carries out the three steps below with one set 
 
 The assistant starts the workflow for authorized project development changes. Questions, read-only investigations and unrelated writing leave it idle, even inside a Git repository. You control commits and pushes. After a commit, the plugin links it to a reviewed entry when its content matches that entry's checkpoint.
 
-The Review is written for someone taking over the code. It describes the trigger, the before and after path, the observable result, and the evidence. Small changes get a short chat card. Complex behavior gets a diagram when it makes decisions, ordering, state changes, or dependencies easier to follow. L3 and branch reviews link to a self-contained HTML report. The report includes section navigation, a file filter, and links from the explanation or diagram to the scoped Git diff.
+The Review is written for someone seeing the change for the first time. It explains what changed, what happens now, and any material impact or risk, with evidence. Small changes get a short chat card. Complex behavior gets a diagram when it makes decisions, ordering, state changes, or dependencies easier to follow. L3 and branch reviews link to a self-contained HTML report. The report includes section navigation, a file filter, and links from the explanation or diagram to the scoped Git diff.
 
 ## When to use Check and Review
 

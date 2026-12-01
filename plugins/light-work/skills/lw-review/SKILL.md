@@ -37,11 +37,9 @@ Update actual `Files`, executed `Verification`, `Rounds`, and `Level` (maximum a
 
 ## Prepare the visible Review
 
-Use the [card guide](references/cards.md) for delivery by level, evidence, and diagram syntax. For `all`, group related changes by behavior and cover material risks and verification. Branch review includes initial development and worktree changes.
+Use the [shared card guide](references/cards.md) for what to explain, how much detail to include, and how to present evidence. For `all`, group related changes by behavior and cover material risks and verification. Branch review includes initial development and worktree changes.
 
 Use the user's requested language for the summary, report, and diagram labels. Otherwise, follow the current conversation. Quote source evidence as supplied.
-
-For each material scenario, help the next maintainer follow the change from trigger to observable result. Use the selected diff for both versions. Cover failure, cancellation, retry, compatibility, or shared state when it changes that result.
 
 ### Render HTML when needed
 

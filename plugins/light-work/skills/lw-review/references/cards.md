@@ -1,22 +1,23 @@
 # Review card template
 
-Use `Review · C-xxx · Lx` for a single entry or round. Adjust depth to what the next maintainer needs to understand the behavior.
+Use `Review · C-xxx · Lx` for a single entry or round. Write for someone seeing the change for the first time. Give the entry point or trigger when it helps them understand the result.
 
 | Level | Content | Delivery |
 |---|---|---|
-| L0 | Outcome and verification in one concise statement | Chat |
-| L1 | Outcome and one key source location, plus any material risk | Chat |
-| L2 | Before and after behavior, impact, and evidence | Chat, with HTML if useful |
-| L3 | Key path, reading order, material risks, and evidence | Verified HTML with a short chat summary and link |
+| L0 | Change, observable result, and verification in one short statement | Chat |
+| L1 | Brief outcome and verification with one key source location | Chat |
+| L2 | Before and after behavior by key scenario, with evidence | Chat, with HTML if useful |
+| L3 | Key paths, cross-module effects, evidence, and where to start reading | Verified HTML with a short chat summary and link |
 
 Branch merge reviews also use HTML and a link. If HTML generation or verification fails, give the full review in chat and explain the failure.
 
-## Outcome and evidence
+## What the Review should answer
 
-- Lead with what changed, what was verified, and any decision the user needs to make.
-- For unfamiliar readers, briefly explain the purpose and entry point when needed. Focus on the important trigger, before and after behavior, observable result, and any material relationship with other functions. Mark uncertain claims; omit details that do not help explain the change.
-- Put evidence near the claim. Use backticks around real `PATH:LINE` references so the HTML can link to scoped Git diff rows.
-- State what was actually run. Mention unrun checks when they limit the conclusion.
+1. **What changed?** Name the behavior, rule, or component that changed.
+2. **What happens now?** Describe the observable result. Use the selected diff for before and after comparisons.
+3. **What does it affect, and what could go wrong?** At any level, mention material effects on callers, users, or data. For a material risk or verification gap, name the condition and the consequence or behavior that remains unverified.
+
+Lead with the result and surface any decision the reader needs to make. Combine answers when one sentence is enough. Cover failure, cancellation, retry, compatibility, or shared state when it affects the result. State what was actually verified and put evidence near each claim. Use backticks around real `PATH:LINE` references so the HTML can link to scoped Git diff rows.
 
 ## Diagrams
 
