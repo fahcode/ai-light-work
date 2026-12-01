@@ -1,5 +1,10 @@
 # Changelog
 
+## light-work 0.6.15 · 2026-12-01
+
+- Record and close development rounds independently of Git commits. Remove commit backfill and automatic settlement, and clean up legacy Light Work hooks while preserving project hooks.
+- Prioritize a diagram for complex reviews. Keep navigation focused on the review and code evidence, and show optional file descriptions while diffs are collapsed.
+
 ## light-work 0.6.14 · 2026-12-01
 
 - Use one guide for automatic and manual Reviews. Explain what changed, what happens now, and any material impact or risk for someone seeing the change for the first time.

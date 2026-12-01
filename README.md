@@ -6,7 +6,7 @@ Light Work keeps track of what you asked an AI coding assistant to change and wh
 
 | Plugin | Version | Hosts |
 |---|---|---|
-| [light-work](plugins/light-work) | 0.6.14 | Claude Code, Codex, and CodeBuddy Code / WorkBuddy |
+| [light-work](plugins/light-work) | 0.6.15 | Claude Code, Codex, and CodeBuddy Code / WorkBuddy |
 
 Requires Python 3.8+ available as `python3`, and Git. The plugin works across languages and frameworks and uses the project's own verification commands. The current hooks and smoke tests use a POSIX-style shell. Native Windows host and Git Bash integration have not yet been verified; ensure the host can run `python3` and Git before using them.
 
