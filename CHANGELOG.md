@@ -62,7 +62,7 @@
 - Changed constraint text is shown again. Reviews verify constraints against the user's intent.
 - Fixed snapshots missing rapid same-size edits.
 
-## light-work 0.6.5 · 2026-11-20
+## light-work 0.6.5 · 2026-11-21
 
 - Unified the change record terminology. Legacy records stayed readable.
 - Summaries now show executed checks. Review reports describe before and after behavior and related effects.

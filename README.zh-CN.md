@@ -8,7 +8,7 @@
 |---|---|---|
 | [light-work](plugins/light-work) | 0.6.16 | 按分支自动维护改动记录：AI 改代码时自动记下你要什么，像靠谱的同事一样做最小改动，改完按复杂度给你看 review 卡片；需要时手动做冲突检查和可视化报告 |
 
-支持 **Claude Code**、**Codex** 和 **CodeBuddy Code / WorkBuddy**，共用同一份插件（同一套技能、钩子和脚本）。只依赖 Python 3.8+ 和 Git。
+支持 **Claude Code**、**Codex** 和 **CodeBuddy Code / WorkBuddy**，共用同一份插件、核心钩子和脚本。只依赖 Python 3.8+ 和 Git。
 
 从 0.6.9 起，插件说明和新建改动记录的字段默认使用英文。已有中文改动记录可继续使用。
 
@@ -36,15 +36,15 @@
 |---|---|---|
 | 每天自然地记录，不用主动喊 | 会话启动时提供开发工作流规则，AI 确认要改项目后用 `lw-develop` 从记录推进到 Review | ✓ |
 | 一个分支一份，多次沟通、多次修订记成一条 | 开始开发改动时按分支创建或读取记录；同一件事的续改合并成同一条的 R2、R3 | ✓ |
-| 以后查关联改动、查 bug 要准 | 每条记下用户原话、约束、改了哪些文件、提交号；需求被推翻用 supersedes 串起来 | ✓ |
+| 以后能查到关联改动和当时的意图 | 记录意图、约束、涉及文件和验证结果，按收尾快照回查各轮差异。需求变更用 `supersedes` 串起来 | ✓ |
 | AI 用手术刀改代码，写好注释，不过度修改 | `lw-edit` | ✓ |
 | 改一个问题不带出其他问题 | 改前给 AI 相关约束；`lw-edit` 查调用方；`lw-review` 逐条自检；脚本用 git grep 找出删掉却还被引用的函数和"不属于本条的改动" | ✓ |
 | 和以前定下的事冲突时让我确认，但要轻 | 只在明确冲突时问一句，回个数字就行 | ✓ |
 | 每次改完都有适合人看的 review，复杂的给图和关键代码 | `lw-review` 按 L0~L3 输出聊天卡片，L3 和分支审阅附证据网页 | ✓ |
-| 检查时不用我描述查什么 | `/lw-check`：检查清单来自改动记录，并且能算出条目之间的回退和热点 | ✓ |
-| 审阅最近一次或指定条目的改动 | 手动调用 `/lw-review`，可带条目编号 | ✓ |
-| 合入前审阅整个分支 | `/lw-review branch` 生成分支合入报告 | ✓ |
-| 不用我管文件、状态、配置 | 零配置；每个分支只有 `.light-work/<分支>.md` 一个文件；Review 完成时保存本轮证据 | ✓ |
+| 检查时不用我描述查什么 | `lw-check` 根据记录和快照给出检查线索，包括条目之间的回退和热点 | ✓ |
+| 审阅最近一次或指定条目的改动 | 手动调用 `lw-review`，可带条目编号 | ✓ |
+| 合入前审阅整个分支 | `lw-review branch` 生成分支合入报告 | ✓ |
+| 不用我管文件、状态、配置 | 免项目配置。每个分支一份改动记录，按需生成 HTML，Review 完成时保存收尾快照 | ✓ |
 | 在 CodeBuddy 里能用 | WorkBuddy 内置的 CodeBuddy CLI 可校验并安装插件 | ⚠ 交互会话中的钩子触发待验证 |
 | 排查反复修复和跨模块疑难问题 | 手动调用 `lw-systemic-fix`，先用证据找根因，再按授权实施 | ✓ |
 
@@ -57,12 +57,12 @@
 | **人只看该看的** | 按改动的复杂度决定给你看什么：小改动一行字，大改动才给流程图、阅读顺序和风险 |
 | **检查不用你描述** | 检查清单来自改动记录：有哪些约束、哪些改动碰过同一处、哪些检查实际失败 |
 | **像人一样改代码** | 只改该改的、改一处不坏别处、不过度修改、写清楚为什么 |
-| **可复现，少靠模型猜** | 分级、约束匹配、影响面、条目之间的冲突，全部由脚本根据 git diff 算出来；模型只负责理解和讲解 |
+| **结论有证据** | 脚本根据 Git diff 计算分级和约束匹配，提供引用、重叠和回退线索。助手沿实际调用路径判断影响和回归 |
 
 ## 边界：它不做什么
 
 - **不负责从零开发新功能**：适用于功能做完之后的变更和修复阶段，新功能用你已有的工具做
-- **不替原始功能凭空写约束**：约束只来自你实际提出的修改。最初做好的功能不会被 AI 推断成一堆约束（推断出来的约束不准，反而会带来误报和多余的提问）；它的安全靠 `lw-edit` 的改前查调用方，以及 `/lw-check branch` 和 `/lw-review branch`
+- **约束来自实际需求**。最初开发阶段的行为可通过核查调用方、`lw-check branch` 和 `lw-review branch` 检查。
 - **不替代测试和人工 review**：它帮你把要看的东西缩小、排好序，并且如实标出哪些没验证；最终判断还是你的
 - **不保存完整对话**：改动记录只存蒸馏后的意图、约束和结论。要追溯原话，去 IDE 的会话记录里找
 - **不是团队共享工具**：改动记录只在你本地（自动加进 `.git/info/exclude`），不会提交，也不会出现在 PR 里
@@ -74,7 +74,7 @@
 
 ## 安装
 
-三个工具都从 GitHub 仓库 `fahcode/ai-light-work` 安装，用的是同一份插件。前提：本机有 `git` 和 `python3`（钩子用 `python3` 调脚本）。仓库如果是私有的，本机的 git 要能拉取它（`git clone git@github.com:fahcode/ai-light-work.git` 能成功）。当前钩子和冒烟测试使用类 POSIX shell；Windows 原生宿主和 Git Bash 的完整流程尚未实测，使用前需确认宿主环境能运行 `python3` 和 Git。
+三个工具都从公开的 GitHub 仓库 `fahcode/ai-light-work` 安装。宿主需要能访问 GitHub，并运行 `git` 和 Python 3.8+ 的 `python3`。当前钩子和冒烟测试使用类 POSIX shell。Windows 原生宿主和 Git Bash 的完整流程尚未实测。
 
 ### Claude Code
 
@@ -120,7 +120,7 @@ codex plugin marketplace add fahcode/ai-light-work
 
 装完开一个新会话，**输入 `/hooks`，把 light-work 的 4 个钩子设为信任**。Codex 不会运行没被信任的钩子；以后 `hooks/hooks.json` 有改动，也要重新信任一次。不信任的话技能还能用，但自动记录、改前注入约束、未收尾提醒都不会生效。
 
-手动命令在 Codex 里用 `$lw-check`、`$lw-review` 调用（或输入 `/skills` 选）。
+手动命令在 Codex 里用 `$light-work:lw-check`、`$light-work:lw-review` 调用（也可从 `/skills` 选择）。
 
 更新到最新版：`codex plugin marketplace upgrade ai-light-work`，然后开新会话；如果 `/hooks` 提示钩子有变化，重新信任一次。
 
@@ -132,6 +132,8 @@ codex plugin marketplace add fahcode/ai-light-work
 codebuddy plugin marketplace add fahcode/ai-light-work
 codebuddy plugin install light-work@ai-light-work
 ```
+
+已通过 WorkBuddy 内置 CLI 做过插件校验和隔离安装。CodeBuddy Code / WorkBuddy 交互会话里的钩子触发仍待实测。
 
 ### 为什么不直接装到通用的 `~/.agents/skills/`
 
@@ -153,7 +155,7 @@ flowchart LR
     R --> E --> C
   end
   C --> V["聊天里的卡片<br/>+ 可看图的网页"]
-  M["你手动输入<br/>/lw-check · /lw-review"] -.-> L[("当前分支的改动记录")]
+  M["按需调用<br/>lw-check · lw-review"] -.-> L[("当前分支的改动记录")]
   R & C --> L
 ```
 
@@ -177,7 +179,7 @@ flowchart LR
   C-003.1「空字符串返回 reason=empty」→ 这次会变成 reason=fail
     1 按新的改，C-003.1 作废（推荐）  2 保留，空字符串单独处理  3 这处先不动
   ```
-- **改完跑一项最便宜的检查**，把实际结果写进改动记录；同一个问题修到第 3 轮还没好，就停下来换思路
+- **改完做能覆盖受影响行为的最小验证**，把实际结果写进改动记录。同一个问题连续两次没修好，第三次动手前重新审视根因。
 
 **`lw-review`：自检，然后给你看 review 卡片**
 - 用脚本判断改动级别，提供调用线索和需要核对的约束
@@ -187,10 +189,12 @@ flowchart LR
 
 | 级别 | 什么样的改动 | 卡片内容 |
 |---|---|---|
-| L0 | ≤10 行，单文件 | 一句话说明改动、结果和验证 |
-| L1 | <50 行，≤3 个文件 | 简要结论和一处关键代码位置 |
-| L2 | 跨模块 / 改了接口或配置 / 碰到重试、缓存这类关注点 | 按关键场景说明改前改后和证据，按需画流程 |
-| L3 | ≥200 行 / ≥3 个模块 / 鉴权、支付、迁移等敏感区域 | 说明关键路径、跨模块影响和建议先看的位置 |
+| L0 | 单文件 ≤10 个有效改动行且无更高级信号，或仅改测试和分级时跳过的文件 | 一句话说明改动、结果和验证 |
+| L1 | >10 个有效改动行，或涉及多个有效文件 | 简要结论和关键代码位置 |
+| L2 | ≥50 个有效改动行、>3 个有效文件、跨两个模块、接口或配置变化、重试和缓存等关键词 | 按关键场景说明改前改后和证据，按需配图 |
+| L3 | ≥200 个有效改动行、>8 个有效文件、≥3 个模块、schema 变化或路径及多行命中高敏感词 | 说明关键路径、跨模块影响和建议先看的位置 |
+
+实际级别取命中条件中的最高级。有效改动行包含新增和删除，测试及跳过的文件不计入。
 
 代码片段只取自真实 diff，图只画真实存在的函数。
 
@@ -211,11 +215,11 @@ flowchart LR
 | `all` 或 `a` | 全部改动记录条目的已收尾改动 |
 | `branch` 或 `b` | 相对基准分支的全部改动，包括最初开发、后续修改和工作区差异 |
 
-例如，检查条目 C-012 时，在 Claude Code 输入 `/light-work:lw-check C-012`，在 Codex 输入 `$lw-check C-012`。查看分支合入报告时，分别用 `/light-work:lw-review branch` 和 `$lw-review branch`。
+例如，检查条目 C-012 时，在 Claude Code 输入 `/light-work:lw-check C-012`，在 Codex 输入 `$light-work:lw-check C-012`。查看分支合入报告时，分别用 `/light-work:lw-review branch` 和 `$light-work:lw-review branch`。
 
 编辑流程内部按编辑前的快照核对本轮。手动调用按参数选择范围，没有收尾点的条目会提示 diff 暂不可用。
 
-**查一行代码的来历**（不是命令，修 bug 时 `lw-edit` 会自己用，你也可以直接让 AI 跑）：`python3 ~/.light-work/lw.py why src/a.ts:42` → 这行是哪个提交、哪条改动记录引入的，当时的意图、约束、根因，后来有没有被推翻。还没提交的行，会归到登记了这个文件的 open 条目。
+**查一行代码的来历**可以运行 `python3 ~/.light-work/lw.py why src/a.ts:42`。它显示 Git blame 的提交，历史条目已经记录该提交号时可关联当时的意图和约束。未提交的行会按文件提示候选条目。新轮次的改动用条目编号在 Check 或 Review 中回查快照。
 
 ### 排查反复出现的疑难问题
 
@@ -247,7 +251,7 @@ Codex 里输入 `$light-work:lw-systemic-fix` 或在 `/skills` 里选择。Claud
 改动记录保存在每个分支自己的文件里：`.light-work/<分支>.md`（如 `feature/voice` → `feature-voice.md`）。每次改动意图写一条。没有执行的测试无需补报，只有影响当次验收判断时才在审阅报告里说明。
 
 ```markdown
-### C-004 · 2026-11-19 · bug · settled · 空结果被当成成功
+### C-004 · 2026-11-19 · bug · open · 空结果被当成成功
 - Intent: 用户："没说话也显示搜索成功" → 空识别结果要返回失败
 - Constraints:
   - C-004.1 识别结果为空字符串时返回 ok:false reason=empty
@@ -255,7 +259,6 @@ Codex 里输入 `$light-work:lw-systemic-fix` 或在 `/skills` 里选择。Claud
 - Assumptions: 前端用 reason 区分文案
 - Root cause: 只判了 null，空字符串落到成功分支 voice.ts:2
 - Files: src/search/voice.ts
-- Commit: a1b2c3d
 - Verification: ✓ pnpm test voice → 16 passed
 - Related: supersedes C-003.1
 - Rounds: R1 判空；R2 用户要求网络错误保留 error 态
@@ -269,7 +272,7 @@ Codex 里输入 `$light-work:lw-systemic-fix` 或在 `/skills` 里选择。Claud
 | 假设 | AI 没得到确认就做的决定：会出现在卡片的"待你拍板"里 | AI |
 | 根因 | bug 为什么会发生（只有 bug 才有） | AI，改完 |
 | 文件 | 改了哪些文件：约束靠它和代码对上 | AI |
-| 提交 | 历史条目中已有的提交号 | 读取历史记录时保留 |
+| 提交 | 旧版历史条目中的提交号 | 兼容读取，新轮次通过收尾快照回查 |
 | 验证 | 实际执行过的检查和结果。没有执行记录时填「—」 | AI，改完 |
 | 关联 / 过程 | 推翻了哪条旧需求、这件事来回改了几轮（需要时才有） | AI |
 | 级别 | 这次改动的复杂度 | 脚本算 |
@@ -281,10 +284,10 @@ Codex 里输入 `$light-work:lw-systemic-fix` 或在 `/skills` 里选择。Claud
 | | handoff（如 situ2001 的 handoff-with-background、mattpocock 的 handoff） | light-work 改动记录 |
 |---|---|---|
 | 解决什么 | 上下文快满或换 agent 时，让新会话接着干 | 改了很多轮以后，不把之前定下的事改坏 |
-| 形式 | 一份"现在进行到哪了"的快照，按需手动生成，会被更新或重写 | 每次改动追加一条，只追加不重写；需求变了用 supersedes 指向旧条目 |
+| 形式 | 一份"现在进行到哪了"的快照，按需手动生成，会被更新或重写 | 新意图追加条目，同一意图可续写轮次。推翻既有约束时用 `supersedes` 指向旧条目 |
 | 能回答 | 现在做到哪了、下一步做什么 | 第 3 次改动定下了什么约束、为什么这么定、后来被谁推翻了 |
 
-助手开始或接续开发时，会从当前分支的台账查找未完成条目，然后按计划修改的文件读取有效约束。需要查看已记录的验证失败、假设和近期条目时，可以用 `context` 展开完整交接信息。
+助手开始或接续开发时，会查找同一意图下可续写的 `open` 条目，并按计划修改的文件读取有效约束。轮次是否完成以收尾快照为准，保存快照后条目仍可续写。需要查看已记录的验证失败、假设和近期条目时，可以用 `context` 展开交接信息。
 
 另外借鉴了 handoff 里很好的一条原则：**代码说明"实现成了什么样"，用户的话说明"想要什么"**，两者分开记，冲突时记下来让人决定。改动记录里的 意图（想要什么）、文件和验证（实际改成什么样）、假设和关联（没确认的、被推翻的）就是按这条原则分的。
 
@@ -294,11 +297,11 @@ Codex 里输入 `$light-work:lw-systemic-fix` 或在 `/skills` 里选择。Claud
 
 ```
 你的业务仓库/
-  .light-work/                       已自动加进 .git/info/exclude，不会被提交
+  .light-work/                       插件把这一路径加入 Git 的本地排除规则
     feature-voice-search.md          这个分支的改动记录（每个分支一个文件，就这一份）
-    feature-voice-search.html        /lw-review 生成的网页（只有运行命令时才有，每次覆盖）
+    feature-voice-search.html        最近一次生成的审阅网页，自动或手动审阅均可生成
     fix-login.md                     另一个分支的改动记录
-  .git/refs/light-work/…             改动记录起点和每次收尾的快照（git 内部对象，不在任何分支上，不会被推送）
+  refs/light-work/…                  本地 Git 引用，保存改动起点和收尾快照，普通分支推送不包含这些引用
 ```
 
 简短 review 卡片在聊天里展示。复杂行为优先用一张图解释关键路径，再按场景对照改前与改后，把结果和证据写在一起。HTML 报告支持离线阅读、章节导航和文件筛选。正文和图中的行号链接可展开并跳到真实 diff。改动记录原文默认折叠，大文件的补丁按引用显示片段，生成产物只展示统计。
@@ -311,7 +314,7 @@ Codex 里输入 `$light-work:lw-systemic-fix` 或在 `/skills` 里选择。Claud
 
 | 项目 | 借鉴了什么 | 没借鉴什么，为什么 |
 |---|---|---|
-| [forrestchang/andrej-karpathy-skills](https://github.com/forrestchang/andrej-karpathy-skills) | `lw-edit` 的核心：只动该动的、越简单越好、先想清楚、以验证为目标 | 它只是一份常驻准则，不记录也不检查，这正是我们补上的部分 |
+| [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | `lw-edit` 的核心：只动该动的、越简单越好、先想清楚、以验证为目标 | Light Work 额外记录改动意图和验证证据 |
 | [obra/superpowers](https://github.com/obra/superpowers) | 修 bug 先找根因、修 3 次还不对就停下来；没有证据不算通过 | brainstorming、写计划、强制 TDD 这一整套流程，对每天几十次的小改动太重 |
 | [situ2001 handoff-with-background](https://github.com/situ2001/situ2001-plugins/blob/master/skills/handoff-with-background/SKILL.md) | 意图和实现分开记；冲突要记录下来；接手时给一份状态摘要（这里改成了自动生成） | 覆盖式的单份文档：留不下每次改动之间的约束关系 |
 | [mattpocock/skills](https://github.com/mattpocock/skills) | 技能分成"模型自动调用"和"用户手动调用"两类 | grill-me（反复追问需求）：平时不打断，只在明确冲突时问一句 |
@@ -336,6 +339,7 @@ plugins/light-work/
   scripts/lw_analysis.py             范围分析与检查
   scripts/lw_state.py / lw_hooks.py  轮次状态与宿主钩子
   scripts/lw_install.py              模块安装
+  scripts/lw_manual_skill.py         WorkBuddy 的手动技能调用拦截
   scripts/lw_report.py               离线 Review 报告渲染
   skills/lw-develop/                      自动
   skills/lw-record/  lw-edit/             详细指引
@@ -361,9 +365,8 @@ LW_DEBUG=1 python3 plugins/light-work/scripts/lw.py hook stop < input.json   # �
 
 - 钩子按 Claude Code、Codex、CodeBuddy Code 的插件规范编写，冒烟测试模拟了它们的输入输出（包括 Codex 的 `apply_patch`），还需要在真实会话里观察。CodeBuddy **IDE** 是否支持插件钩子需要确认
 - 改前约束提示由编辑工具触发（如 Claude 的 Edit/Write、Codex 的 apply_patch）。Shell 写入可能绕过改前提示，已开启的开发轮次仍会在收尾时通过 Git diff 检测到这些改动。
-- 敏感词和接口变化的检测是启发式的，会有误报；阈值内置在 `scripts/lw.py` 的 `DEFAULTS` 里
-- 约束按文件和代码对上。跨文件的影响只做一层：`score` 列出"改了内部逻辑的函数被哪些没改的文件按名字引用"，不追调用链、不做类型分析，同名会误报
-- 收尾后如果 merge、rebase 或拉了别人的提交，下一次 `score` 会把这些改动也算进"本轮"，级别可能偏高
+- 敏感词、接口变化和直接引用都是启发式线索。分级阈值在 `scripts/lw_commands.py` 的 `DEFAULTS` 里，引用按名字匹配，需要沿实际调用路径核对。
+- `score` 默认比较最近的收尾快照和当前工作区。之后的 merge、rebase 或 pull 会进入这个范围。编辑流程会显式使用本轮起始快照，手动 Check 和 Review 用所选范围。
 
 ## 路线图
 

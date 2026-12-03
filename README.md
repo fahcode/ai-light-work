@@ -12,6 +12,8 @@ Requires Python 3.8+ available as `python3`, and Git. The plugin works across la
 
 ![An offline Light Work review with a behavior diagram and code evidence navigation](docs/review-demo.png)
 
+*Example from the 0.6.9 Review. Later versions refined the report navigation and file summaries.*
+
 ## Install
 
 All three hosts use the same GitHub marketplace and plugin. Your Git client needs access to `fahcode/ai-light-work`.
@@ -78,13 +80,15 @@ Both skills accept the same scope:
 | `all` or `a` | All recorded completed rounds |
 | `branch` or `b` | Full diff from the merge base, including initial development and worktree changes |
 
-To check entry C-012, enter `/light-work:lw-check C-012` in Claude Code or `$lw-check C-012` in Codex. For a merge report, use `/light-work:lw-review branch` or `$lw-review branch`. During editing, the workflow uses the starting snapshot to review the current round.
+To check entry C-012, enter `/light-work:lw-check C-012` in Claude Code or `$light-work:lw-check C-012` in Codex. For a merge report, use `/light-work:lw-review branch` or `$light-work:lw-review branch`. During editing, the workflow uses the starting snapshot to review the current round.
 
 To trace why a line changed:
 
 ```bash
 python3 ~/.light-work/lw.py why src/example.py:42
 ```
+
+`why` shows the Git blame result and can link it to a legacy entry that already records the commit SHA. Use Check or Review with an entry ID to inspect newer rounds through their checkpoints.
 
 ## Diagnose recurring failures
 

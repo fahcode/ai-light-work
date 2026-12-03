@@ -10,6 +10,7 @@
 | `lw_commands.py` | Command dispatch and workflow operations. |
 | `lw_git.py`, `lw_record.py`, `lw_analysis.py` | Git access, change records, and scoped analysis. |
 | `lw_state.py`, `lw_hooks.py`, `lw_install.py` | Round state, host hooks, and installation. |
+| `lw_manual_skill.py` | WorkBuddy's guard on model calls to the user-only diagnostic skill. |
 | `lw_report.py` | Offline review, diagrams, and Git diff evidence. |
 | `lw-record` | Capture the user's intent and testable constraints before editing. |
 | `lw-develop` | Run the automatic workflow using a short brief, file-scoped constraint lookups, and a concise current-round Review. |
@@ -43,9 +44,9 @@ A record lives at `.light-work/<branch>.md`. Detached HEAD records use `detached
 
 `Intent` and `Verification` are required. Non-baseline entries need `Level`. A new entry can use `Pending` until review. An entry at L1 or higher needs a constraint unless it is a chore. Settled entries need their file list, and a settled bug must have a root cause. The format also accepts legacy Chinese labels and global markers in the same file. Existing field labels and user-authored text are preserved during routine updates.
 
-`open` entries can be extended within the same intent. Settled entries are historical. `dropped` entries are skipped by active constraint selection. Use `relates` for related work and `supersedes` to replace a constraint or another entry's constraints. Only executed checks belong in `Verification`. Summaries omit descriptions of checks that were not run.
+`open` entries can be extended within the same intent. A checkpoint completes a round and leaves the entry status unchanged. `settled` entries remain readable, and their constraints still apply until superseded. `dropped` entries are skipped by active constraint selection. Use `relates` for related work and `supersedes` to replace a constraint or another entry's constraints. Only executed checks belong in `Verification` and appear in verification summaries.
 
-`Files` accepts files and directories. The assistant records expected paths before editing and corrects them at closeout. `Rounds` records iterations such as `R1 ...; R2 ...`. The third round prompts a root-cause review. `Level` retains the highest level reached by the entry. Use `Assumptions` for a decision made without confirmation. A bug's root cause should cite a source location.
+`Files` accepts files and directories. The assistant records expected paths before editing and corrects them at closeout. `Rounds` records iterations such as `R1 ...; R2 ...`. The development skill calls for revisiting an unresolved bug's diagnosis before a third attempt. `Level` retains the highest level reached by the entry. Use `Assumptions` for a decision made without confirmation. A bug's root cause should cite a source location.
 
 ## Snapshots and review ranges
 
@@ -72,7 +73,7 @@ Complexity ranges from L0 to L3. Signals include changed lines, file and module 
 
 | Signal | Level |
 |---|---|
-| Up to 10 effective lines in one file, or tests, documentation, lockfiles and assets alone | L0 |
+| Up to 10 effective lines in one file with no higher-level signal, or only tests and skipped files | L0 |
 | More than 10 effective lines or more than one file | L1 |
 | At least 50 lines, more than three files, two modules, interface or configuration changes, relevant keywords, or an isolated sensitive keyword | L2 |
 | At least 200 lines, more than eight files, at least three modules, repeated sensitive keywords or one in a path, or schema and migration changes | L3 |
